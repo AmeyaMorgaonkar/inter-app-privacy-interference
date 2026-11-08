@@ -14,8 +14,6 @@ import android.os.Build
 import android.util.Base64
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
 
@@ -42,52 +40,48 @@ class PackageManagerModule : Module() {
         }
 
         AsyncFunction("getInstalledApps") { forceRefresh: Boolean? ->
-            withContext(Dispatchers.IO) {
-                if (forceRefresh != true && cachedApps != null) {
-                    return@withContext cachedApps!!
-                }
-
-                val context = appContext.reactContext ?: return@withContext emptyList<Map<String, Any?>>()
-                val pm = context.packageManager
-
-                val packages: List<PackageInfo> = try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
-                    } else {
-                        @Suppress("DEPRECATION")
-                        pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
-                    }
-                } catch (e: Exception) {
-                    emptyList()
-                }
-
-                val result = packages.map { pkg ->
-                    parsePackageInfo(pm, pkg)
-                }
-
-                cachedApps = result
-                result
+            if (forceRefresh != true && cachedApps != null) {
+                return@AsyncFunction cachedApps!!
             }
+
+            val context = appContext.reactContext ?: return@AsyncFunction emptyList<Map<String, Any?>>()
+            val pm = context.packageManager
+
+            val packages: List<PackageInfo> = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+                }
+            } catch (e: Exception) {
+                emptyList()
+            }
+
+            val result = packages.map { pkg ->
+                parsePackageInfo(pm, pkg)
+            }
+
+            cachedApps = result
+            result
         }
 
         AsyncFunction("getAppIcon") { packageName: String ->
-            withContext(Dispatchers.IO) {
-                val cached = iconCache[packageName]
-                if (cached != null) return@withContext cached
+            val cached = iconCache[packageName]
+            if (cached != null) return@AsyncFunction cached
 
-                val context = appContext.reactContext ?: return@withContext null
-                val pm = context.packageManager
+            val context = appContext.reactContext ?: return@AsyncFunction null
+            val pm = context.packageManager
 
-                try {
-                    val appInfo = pm.getApplicationInfo(packageName, 0)
-                    val iconBase64 = getAppIconBase64(pm, appInfo)
-                    if (iconBase64 != null) {
-                        iconCache[packageName] = iconBase64
-                    }
-                    iconBase64
-                } catch (e: Exception) {
-                    null
+            try {
+                val appInfo = pm.getApplicationInfo(packageName, 0)
+                val iconBase64 = getAppIconBase64(pm, appInfo)
+                if (iconBase64 != null) {
+                    iconCache[packageName] = iconBase64
                 }
+                iconBase64
+            } catch (e: Exception) {
+                null
             }
         }
     }
