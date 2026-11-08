@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -13,95 +13,31 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import {
-  AppEnumerationResult,
-  getInstalledApps,
-} from "../../modules/package-manager";
 import { Badge, CardGroup, ListRow, SegmentedControl } from "../components/ui";
+import { useInitializeAppData } from "../hooks/useAppData";
+import { useAppStore } from "../store/useAppStore";
 import { colors, fontSizes, fonts, radii, spacing } from "../theme/tokens";
-
-const MOCK_APPS: AppEnumerationResult[] = [
-  {
-    packageName: "com.instagram.android",
-    displayName: "Instagram",
-    installSource: "com.android.vending",
-    firstInstallTime: Date.now() - 86400000 * 45,
-    lastUpdateTime: Date.now() - 86400000 * 2,
-    isSystemApp: false,
-    icon: null,
-    permissions: [
-      { name: "android.permission.CAMERA", granted: true },
-      { name: "android.permission.RECORD_AUDIO", granted: true },
-      { name: "android.permission.ACCESS_FINE_LOCATION", granted: false },
-      { name: "android.permission.READ_CONTACTS", granted: true },
-    ],
-  },
-  {
-    packageName: "org.thoughtcrime.securesms",
-    displayName: "Signal",
-    installSource: "com.android.vending",
-    firstInstallTime: Date.now() - 86400000 * 120,
-    lastUpdateTime: Date.now() - 86400000 * 5,
-    isSystemApp: false,
-    icon: null,
-    permissions: [
-      { name: "android.permission.CAMERA", granted: true },
-      { name: "android.permission.RECORD_AUDIO", granted: true },
-      { name: "android.permission.READ_CONTACTS", granted: true },
-    ],
-  },
-  {
-    packageName: "com.android.settings",
-    displayName: "Settings",
-    installSource: "system",
-    firstInstallTime: Date.now() - 86400000 * 300,
-    lastUpdateTime: Date.now() - 86400000 * 300,
-    isSystemApp: true,
-    icon: null,
-    permissions: [
-      { name: "android.permission.WRITE_SETTINGS", granted: true },
-      { name: "android.permission.MANAGE_USERS", granted: true },
-    ],
-  },
-];
+import { MergedAppRecord } from "../types/merge";
 
 export const AppEnumerationDebugScreen: React.FC = () => {
-  const [apps, setApps] = useState<AppEnumerationResult[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const apps = useAppStore((s) => s.apps);
+  const metadata = useAppStore((s) => s.metadata);
+  const { isLoading: loading, isRefetching: refreshing, refresh } = useInitializeAppData();
+
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [filterTab, setFilterTab] = useState<string>("all");
-  const [selectedApp, setSelectedApp] = useState<AppEnumerationResult | null>(
-    null
-  );
+  const [selectedApp, setSelectedApp] = useState<MergedAppRecord | null>(null);
 
-  const fetchApps = useCallback(async () => {
+  const onRefresh = useCallback(async () => {
     try {
       setErrorMsg(null);
-      const data = await getInstalledApps();
-      if (data && data.length > 0) {
-        setApps(data);
-      } else {
-        setApps(MOCK_APPS);
-      }
-    } catch (err: any) {
-      setErrorMsg(err.message || "Failed to enumerate native apps");
-      setApps(MOCK_APPS);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+      await refresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to refresh app cache";
+      setErrorMsg(msg);
     }
-  }, []);
-
-  useEffect(() => {
-    fetchApps();
-  }, [fetchApps]);
-
-  const onRefresh = () => {
-    setRefreshing(true);
-    fetchApps();
-  };
+  }, [refresh]);
 
   const filteredApps = useMemo(() => {
     return apps.filter((app) => {
@@ -111,44 +47,63 @@ export const AppEnumerationDebugScreen: React.FC = () => {
 
       if (!matchesSearch) return false;
 
+      if (filterTab === "exodus") return app.source === "exodus";
+      if (filterTab === "device") return app.source === "device";
       if (filterTab === "user") return !app.isSystemApp;
-      if (filterTab === "system") return app.isSystemApp;
       return true;
     });
   }, [apps, searchQuery, filterTab]);
 
   const stats = useMemo(() => {
     const total = apps.length;
-    const userApps = apps.filter((a) => !a.isSystemApp).length;
-    const systemApps = apps.filter((a) => a.isSystemApp).length;
-    const totalPermissions = apps.reduce(
-      (acc, app) => acc + app.permissions.length,
-      0
-    );
-    return { total, userApps, systemApps, totalPermissions };
+    const exodusCovered = apps.filter((a) => a.source === "exodus").length;
+    const deviceOnly = apps.filter((a) => a.source === "device").length;
+    const totalTrackers = apps.reduce((acc, app) => acc + app.trackerCount, 0);
+    return { total, exodusCovered, deviceOnly, totalTrackers };
   }, [apps]);
 
-  const formatDate = (timestamp: number) => {
-    if (!timestamp) return "N/A";
-    return new Date(timestamp).toLocaleDateString("en-US", {
+  const formatTimestamp = (timestamp: number | null) => {
+    if (!timestamp) return "Never";
+    const date = new Date(timestamp);
+    return date.toLocaleTimeString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
       month: "short",
       day: "numeric",
-      year: "numeric",
     });
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Installed App Enumeration</Text>
-        <Text style={styles.subtitle}>On-Device Package & Permission Audit</Text>
+        <View style={styles.headerTitleRow}>
+          <View>
+            <Text style={styles.title}>Local Data Merge & Cache</Text>
+            <Text style={styles.subtitle}>
+              Last Scanned:{" "}
+              <Text style={styles.monoAccent}>
+                {formatTimestamp(metadata?.lastScannedAt ?? null)}
+              </Text>
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            style={styles.refreshButton}
+            onPress={() => onRefresh()}
+            disabled={refreshing || loading}
+          >
+            {refreshing ? (
+              <ActivityIndicator size="small" color={colors.accent} />
+            ) : (
+              <Text style={styles.refreshButtonText}>Refresh</Text>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
 
       {errorMsg && (
         <View style={styles.errorBanner}>
-          <Text style={styles.errorText}>
-            Native module notice: {errorMsg} (showing fallback data)
-          </Text>
+          <Text style={styles.errorText}>{errorMsg}</Text>
         </View>
       )}
 
@@ -158,18 +113,22 @@ export const AppEnumerationDebugScreen: React.FC = () => {
           <Text style={styles.statLabel}>Total Apps</Text>
         </View>
         <View style={styles.statCard}>
-          <Text style={styles.statNumber}>{stats.userApps}</Text>
-          <Text style={styles.statLabel}>User Apps</Text>
+          <Text style={[styles.statNumber, { color: colors.accent }]}>
+            {stats.exodusCovered}
+          </Text>
+          <Text style={styles.statLabel}>Exodus Match</Text>
         </View>
         <View style={styles.statCard}>
-          <Text style={styles.statNumber}>{stats.systemApps}</Text>
-          <Text style={styles.statLabel}>System Apps</Text>
+          <Text style={[styles.statNumber, { color: colors.warning }]}>
+            {stats.deviceOnly}
+          </Text>
+          <Text style={styles.statLabel}>Device Only</Text>
         </View>
         <View style={styles.statCard}>
           <Text style={[styles.statNumber, { color: colors.accent }]}>
-            {stats.totalPermissions}
+            {stats.totalTrackers}
           </Text>
-          <Text style={styles.statLabel}>Permissions</Text>
+          <Text style={styles.statLabel}>Trackers</Text>
         </View>
       </View>
 
@@ -185,9 +144,10 @@ export const AppEnumerationDebugScreen: React.FC = () => {
 
         <SegmentedControl
           options={[
-            { label: "All Apps", value: "all" },
+            { label: "All", value: "all" },
+            { label: "Exodus", value: "exodus" },
+            { label: "Device Only", value: "device" },
             { label: "User Apps", value: "user" },
-            { label: "System Apps", value: "system" },
           ]}
           selectedValue={filterTab}
           onValueChange={setFilterTab}
@@ -197,7 +157,7 @@ export const AppEnumerationDebugScreen: React.FC = () => {
       {loading ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={colors.accent} />
-          <Text style={styles.loadingText}>Enumerating packages...</Text>
+          <Text style={styles.loadingText}>Syncing Exodus and reading local cache...</Text>
         </View>
       ) : (
         <FlatList
@@ -218,11 +178,7 @@ export const AppEnumerationDebugScreen: React.FC = () => {
           }
           renderItem={({ item }) => {
             const grantedCount = item.permissions.filter((p) => p.granted).length;
-            const sourceLabel = item.installSource.includes("vending")
-              ? "Google Play"
-              : item.installSource === "system"
-              ? "System Preinstall"
-              : item.installSource;
+            const isExodus = item.source === "exodus";
 
             return (
               <CardGroup style={styles.appCardGroup}>
@@ -242,36 +198,52 @@ export const AppEnumerationDebugScreen: React.FC = () => {
                     )
                   }
                   rightElement={
-                    <Badge
-                      label={item.isSystemApp ? "SYSTEM" : "USER"}
-                      variant={item.isSystemApp ? "neutral" : "safe"}
-                    />
+                    <View style={styles.badgeRow}>
+                      <Badge
+                        label={isExodus ? "EXODUS" : "DEVICE ONLY"}
+                        variant={isExodus ? "safe" : "moderate"}
+                        useMono
+                      />
+                    </View>
                   }
                   onPress={() => setSelectedApp(item)}
                 />
 
                 <View style={styles.appCardDetails}>
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Install Source:</Text>
-                    <Text style={styles.detailValue}>{sourceLabel}</Text>
+                    <Text style={styles.detailLabel}>Trackers:</Text>
+                    <TouchableOpacity
+                      onPress={() => setSelectedApp(item)}
+                      style={styles.clickableValue}
+                    >
+                      <Text
+                        style={[
+                          styles.trackerBadgeText,
+                          item.trackerCount > 0 && { color: colors.warning },
+                        ]}
+                      >
+                        {item.trackerCount} detected ›
+                      </Text>
+                    </TouchableOpacity>
                   </View>
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Updated:</Text>
-                    <Text style={styles.detailValue}>
-                      {formatDate(item.lastUpdateTime)}
-                    </Text>
-                  </View>
+
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Permissions:</Text>
                     <TouchableOpacity
                       onPress={() => setSelectedApp(item)}
-                      style={styles.permissionBadgeTouch}
+                      style={styles.clickableValue}
                     >
-                      <Text style={styles.permissionBadgeText}>
+                      <Text style={styles.detailValue}>
                         {grantedCount} granted / {item.permissions.length} total ›
                       </Text>
                     </TouchableOpacity>
                   </View>
+
+                  {!isExodus && (
+                    <Text style={styles.fallbackNotice}>
+                      No Exodus catalog entry. Flagged for Milestone 12 fallback inference.
+                    </Text>
+                  )}
                 </View>
               </CardGroup>
             );
@@ -313,31 +285,57 @@ export const AppEnumerationDebugScreen: React.FC = () => {
                 </TouchableOpacity>
               </View>
 
-              <Text style={styles.modalSectionTitle}>
-                Declared Permissions ({selectedApp.permissions.length})
-              </Text>
-
               <ScrollView style={styles.modalScrollView}>
-                {selectedApp.permissions.length === 0 ? (
-                  <Text style={styles.noPermsText}>No requested permissions declared.</Text>
-                ) : (
-                  selectedApp.permissions.map((perm, index) => {
-                    const shortName = perm.name.replace("android.permission.", "");
-                    return (
-                      <View key={index} style={styles.permRow}>
-                        <View style={styles.permInfo}>
-                          <Text style={styles.permName}>{shortName}</Text>
-                          <Text style={styles.permFullName}>{perm.name}</Text>
+                <View style={styles.modalSection}>
+                  <Text style={styles.modalSectionTitle}>
+                    Detected Trackers ({selectedApp.trackers.length})
+                  </Text>
+                  {selectedApp.trackers.length === 0 ? (
+                    <Text style={styles.emptySectionText}>
+                      {selectedApp.source === "exodus"
+                        ? "No third-party trackers detected in Exodus report."
+                        : "App not indexed in Exodus database (flagged for fallback inference)."}
+                    </Text>
+                  ) : (
+                    selectedApp.trackers.map((t) => (
+                      <View key={t.id} style={styles.trackerRow}>
+                        <View style={styles.trackerInfo}>
+                          <Text style={styles.trackerName}>{t.name}</Text>
+                          {t.category && (
+                            <Text style={styles.trackerCategory}>{t.category}</Text>
+                          )}
                         </View>
-                        <Badge
-                          label={perm.granted ? "GRANTED" : "DENIED"}
-                          variant={perm.granted ? "safe" : "high"}
-                          useMono
-                        />
+                        <Badge label={`ID: ${t.id}`} variant="neutral" useMono />
                       </View>
-                    );
-                  })
-                )}
+                    ))
+                  )}
+                </View>
+
+                <View style={styles.modalSection}>
+                  <Text style={styles.modalSectionTitle}>
+                    Declared Permissions ({selectedApp.permissions.length})
+                  </Text>
+                  {selectedApp.permissions.length === 0 ? (
+                    <Text style={styles.emptySectionText}>No permissions requested.</Text>
+                  ) : (
+                    selectedApp.permissions.map((perm, index) => {
+                      const shortName = perm.name.replace("android.permission.", "");
+                      return (
+                        <View key={index} style={styles.permRow}>
+                          <View style={styles.permInfo}>
+                            <Text style={styles.permName}>{shortName}</Text>
+                            <Text style={styles.permFullName}>{perm.name}</Text>
+                          </View>
+                          <Badge
+                            label={perm.granted ? "GRANTED" : "DENIED"}
+                            variant={perm.granted ? "safe" : "high"}
+                            useMono
+                          />
+                        </View>
+                      );
+                    })
+                  )}
+                </View>
               </ScrollView>
             </View>
           </View>
@@ -359,6 +357,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  headerTitleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
   title: {
     fontFamily: fonts.sansBold,
     fontSize: fontSizes.lg,
@@ -369,6 +372,24 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.xs,
     color: colors.foregroundSubtle,
     marginTop: spacing.xs,
+  },
+  monoAccent: {
+    color: colors.accent,
+  },
+  refreshButton: {
+    backgroundColor: colors.surface2,
+    borderColor: colors.borderStrong,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.control,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  refreshButtonText: {
+    fontFamily: fonts.monoMedium,
+    fontSize: fontSizes.xs,
+    color: colors.accent,
   },
   errorBanner: {
     backgroundColor: colors.warningDim,
@@ -479,6 +500,10 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.md,
     color: colors.accent,
   },
+  badgeRow: {
+    flexDirection: "row",
+    gap: spacing.xs,
+  },
   appCardDetails: {
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.md,
@@ -498,18 +523,24 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.xs,
     color: colors.foregroundSubtle,
   },
+  clickableValue: {
+    paddingVertical: 2,
+  },
   detailValue: {
     fontFamily: fonts.mono,
     fontSize: fontSizes.xs,
     color: colors.foregroundMuted,
   },
-  permissionBadgeTouch: {
-    paddingVertical: 2,
-  },
-  permissionBadgeText: {
-    fontFamily: fonts.monoMedium,
+  trackerBadgeText: {
+    fontFamily: fonts.monoBold,
     fontSize: fontSizes.xs,
-    color: colors.accent,
+    color: colors.foregroundMuted,
+  },
+  fallbackNotice: {
+    fontFamily: fonts.sans,
+    fontSize: 11,
+    color: colors.warning,
+    marginTop: spacing.xs,
   },
   modalOverlay: {
     flex: 1,
@@ -520,7 +551,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface1,
     borderTopLeftRadius: radii.card,
     borderTopRightRadius: radii.card,
-    maxHeight: "80%",
+    maxHeight: "85%",
     padding: spacing.lg,
     borderColor: colors.borderStrong,
     borderWidth: 1,
@@ -560,27 +591,52 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.lg,
     color: colors.foregroundMuted,
   },
+  modalScrollView: {
+    maxHeight: 460,
+  },
+  modalSection: {
+    marginTop: spacing.md,
+  },
   modalSectionTitle: {
     fontFamily: fonts.sansSemiBold,
     fontSize: fontSizes.sm,
     color: colors.foregroundMuted,
-    marginTop: spacing.md,
     marginBottom: spacing.sm,
   },
-  modalScrollView: {
-    maxHeight: 360,
-  },
-  noPermsText: {
+  emptySectionText: {
     fontFamily: fonts.sans,
-    fontSize: fontSizes.sm,
+    fontSize: fontSizes.xs,
     color: colors.foregroundSubtle,
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  trackerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: spacing.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  trackerInfo: {
+    flex: 1,
+    paddingRight: spacing.md,
+  },
+  trackerName: {
+    fontFamily: fonts.sansMedium,
+    fontSize: fontSizes.sm,
+    color: colors.foreground,
+  },
+  trackerCategory: {
+    fontFamily: fonts.mono,
+    fontSize: 10,
+    color: colors.foregroundSubtle,
+    marginTop: 2,
   },
   permRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
