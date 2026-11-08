@@ -1,5 +1,9 @@
 package expo.modules.packagemanager
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -10,61 +14,175 @@ import android.os.Build
 import android.util.Base64
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 class PackageManagerModule : Module() {
+    private var cachedApps: List<Map<String, Any?>>? = null
+    private val iconCache = ConcurrentHashMap<String, String>()
+    private var packageReceiver: BroadcastReceiver? = null
+
     override fun definition() = ModuleDefinition {
         Name("PackageManager")
+
+        Events("onPackageAdded", "onPackageRemoved", "onPackageUpdated")
+
+        OnCreate {
+            registerPackageReceiver()
+        }
+
+        OnDestroy {
+            unregisterPackageReceiver()
+        }
 
         Function("ping") {
             "pong"
         }
 
-        AsyncFunction("getInstalledApps") {
-            val context = appContext.reactContext ?: return@AsyncFunction emptyList<Map<String, Any?>>()
-            val pm = context.packageManager
-
-            val packages: List<PackageInfo> = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
-                } else {
-                    @Suppress("DEPRECATION")
-                    pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
-                }
-            } catch (e: Exception) {
-                emptyList()
-            }
-
-            packages.map { pkg ->
-                val appInfo = pkg.applicationInfo
-                val isSystem = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                val displayName = appInfo?.let { pm.getApplicationLabel(it).toString() } ?: pkg.packageName
-                val installSource = getInstallSource(pm, pkg.packageName)
-                val iconBase64 = appInfo?.let { getAppIconBase64(pm, it) }
-
-                val permissionsList = mutableListOf<Map<String, Any>>()
-                pkg.requestedPermissions?.forEach { perm ->
-                    val isGranted = pm.checkPermission(perm, pkg.packageName) == PackageManager.PERMISSION_GRANTED
-                    permissionsList.add(
-                        mapOf(
-                            "name" to perm,
-                            "granted" to isGranted
-                        )
-                    )
+        AsyncFunction("getInstalledApps") { forceRefresh: Boolean? ->
+            withContext(Dispatchers.IO) {
+                if (forceRefresh != true && cachedApps != null) {
+                    return@withContext cachedApps!!
                 }
 
-                mapOf(
-                    "packageName" to pkg.packageName,
-                    "displayName" to displayName,
-                    "installSource" to (installSource ?: "unknown"),
-                    "firstInstallTime" to pkg.firstInstallTime,
-                    "lastUpdateTime" to pkg.lastUpdateTime,
-                    "isSystemApp" to isSystem,
-                    "icon" to iconBase64,
-                    "permissions" to permissionsList
-                )
+                val context = appContext.reactContext ?: return@withContext emptyList<Map<String, Any?>>()
+                val pm = context.packageManager
+
+                val packages: List<PackageInfo> = try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+                    }
+                } catch (e: Exception) {
+                    emptyList()
+                }
+
+                val result = packages.map { pkg ->
+                    parsePackageInfo(pm, pkg)
+                }
+
+                cachedApps = result
+                result
             }
         }
+
+        AsyncFunction("getAppIcon") { packageName: String ->
+            withContext(Dispatchers.IO) {
+                val cached = iconCache[packageName]
+                if (cached != null) return@withContext cached
+
+                val context = appContext.reactContext ?: return@withContext null
+                val pm = context.packageManager
+
+                try {
+                    val appInfo = pm.getApplicationInfo(packageName, 0)
+                    val iconBase64 = getAppIconBase64(pm, appInfo)
+                    if (iconBase64 != null) {
+                        iconCache[packageName] = iconBase64
+                    }
+                    iconBase64
+                } catch (e: Exception) {
+                    null
+                }
+            }
+        }
+    }
+
+    private fun parsePackageInfo(pm: PackageManager, pkg: PackageInfo): Map<String, Any?> {
+        val appInfo = pkg.applicationInfo
+        val isSystem = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        val displayName = appInfo?.let { pm.getApplicationLabel(it).toString() } ?: pkg.packageName
+        val installSource = getInstallSource(pm, pkg.packageName)
+
+        val permissionsList = mutableListOf<Map<String, Any>>()
+        pkg.requestedPermissions?.forEach { perm ->
+            val isGranted = pm.checkPermission(perm, pkg.packageName) == PackageManager.PERMISSION_GRANTED
+            permissionsList.add(
+                mapOf(
+                    "name" to perm,
+                    "granted" to isGranted
+                )
+            )
+        }
+
+        return mapOf(
+            "packageName" to pkg.packageName,
+            "displayName" to displayName,
+            "installSource" to (installSource ?: "unknown"),
+            "firstInstallTime" to pkg.firstInstallTime,
+            "lastUpdateTime" to pkg.lastUpdateTime,
+            "isSystemApp" to isSystem,
+            "icon" to null,
+            "permissions" to permissionsList
+        )
+    }
+
+    private fun registerPackageReceiver() {
+        val context = appContext.reactContext ?: return
+        if (packageReceiver != null) return
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                val action = intent?.action ?: return
+                val packageName = intent.data?.schemeSpecificPart ?: return
+                val pm = ctx?.packageManager ?: return
+
+                when (action) {
+                    Intent.ACTION_PACKAGE_REMOVED -> {
+                        cachedApps = cachedApps?.filter { it["packageName"] != packageName }
+                        iconCache.remove(packageName)
+                        this@PackageManagerModule.sendEvent("onPackageRemoved", mapOf("packageName" to packageName))
+                    }
+                    Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REPLACED -> {
+                        try {
+                            val pkg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+                            } else {
+                                @Suppress("DEPRECATION")
+                                pm.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+                            }
+                            val parsed = parsePackageInfo(pm, pkg)
+                            cachedApps = (cachedApps?.filter { it["packageName"] != packageName } ?: emptyList()) + parsed
+                            iconCache.remove(packageName)
+                            val eventName = if (action == Intent.ACTION_PACKAGE_ADDED) "onPackageAdded" else "onPackageUpdated"
+                            this@PackageManagerModule.sendEvent(eventName, parsed)
+                        } catch (e: Exception) {
+                            // Package may have been removed immediately
+                        }
+                    }
+                }
+            }
+        }
+
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            context.registerReceiver(receiver, filter)
+        }
+        packageReceiver = receiver
+    }
+
+    private fun unregisterPackageReceiver() {
+        val context = appContext.reactContext ?: return
+        packageReceiver?.let {
+            try {
+                context.unregisterReceiver(it)
+            } catch (e: Exception) {
+                // Ignore if unregister fails
+            }
+        }
+        packageReceiver = null
     }
 
     private fun getInstallSource(pm: PackageManager, packageName: String): String? {
@@ -94,7 +212,7 @@ class PackageManagerModule : Module() {
     }
 
     private fun drawableToBitmap(drawable: Drawable): Bitmap {
-        val size = 64
+        val size = 48
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         drawable.setBounds(0, 0, canvas.width, canvas.height)

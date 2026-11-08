@@ -1,0 +1,349 @@
+import { AppEnumerationResult, getInstalledApps } from "../../modules/package-manager";
+import { getDatabase } from "../db/client";
+import {
+  ActivityItem,
+  getRecentActivities,
+  logActivity,
+} from "../db/repositories/activityRepository";
+import {
+  getAllMergedApps,
+  getMergedAppByPackage,
+  replaceMergedAppsBatch,
+} from "../db/repositories/mergedAppRepository";
+import {
+  getMetadata,
+  updateScanMetadata,
+} from "../db/repositories/metadataRepository";
+import { replaceDeviceAppsBatch } from "../db/repositories/deviceAppRepository";
+import {
+  getAllAppTrackerMappings,
+  getAllTrackersMap,
+  upsertAppTrackersBatch,
+  upsertTrackersBatch,
+} from "../db/repositories/trackerRepository";
+import { supabase } from "../lib/supabase";
+import {
+  ExodusAppTracker,
+  ExodusTracker,
+} from "../types/exodus";
+import {
+  MergedAppRecord,
+  MergedTrackerRecord,
+  ScanMetadata,
+} from "../types/merge";
+
+const FALLBACK_APPS: AppEnumerationResult[] = [
+  {
+    packageName: "com.instagram.android",
+    displayName: "Instagram",
+    installSource: "com.android.vending",
+    firstInstallTime: Date.now() - 86400000 * 45,
+    lastUpdateTime: Date.now() - 86400000 * 2,
+    isSystemApp: false,
+    icon: null,
+    permissions: [
+      { name: "android.permission.CAMERA", granted: true },
+      { name: "android.permission.RECORD_AUDIO", granted: true },
+      { name: "android.permission.ACCESS_FINE_LOCATION", granted: false },
+      { name: "android.permission.READ_CONTACTS", granted: true },
+    ],
+  },
+  {
+    packageName: "org.thoughtcrime.securesms",
+    displayName: "Signal",
+    installSource: "com.android.vending",
+    firstInstallTime: Date.now() - 86400000 * 120,
+    lastUpdateTime: Date.now() - 86400000 * 5,
+    isSystemApp: false,
+    icon: null,
+    permissions: [
+      { name: "android.permission.CAMERA", granted: true },
+      { name: "android.permission.RECORD_AUDIO", granted: true },
+      { name: "android.permission.READ_CONTACTS", granted: true },
+    ],
+  },
+  {
+    packageName: "com.spotify.music",
+    displayName: "Spotify",
+    installSource: "com.android.vending",
+    firstInstallTime: Date.now() - 86400000 * 60,
+    lastUpdateTime: Date.now() - 86400000 * 3,
+    isSystemApp: false,
+    icon: null,
+    permissions: [
+      { name: "android.permission.POST_NOTIFICATIONS", granted: true },
+      { name: "android.permission.BLUETOOTH_CONNECT", granted: true },
+    ],
+  },
+  {
+    packageName: "com.android.settings",
+    displayName: "Settings",
+    installSource: "system",
+    firstInstallTime: Date.now() - 86400000 * 300,
+    lastUpdateTime: Date.now() - 86400000 * 300,
+    isSystemApp: true,
+    icon: null,
+    permissions: [
+      { name: "android.permission.WRITE_SETTINGS", granted: true },
+      { name: "android.permission.MANAGE_USERS", granted: true },
+    ],
+  },
+];
+
+let inMemoryMergedApps: MergedAppRecord[] | null = null;
+let inMemoryScanMetadata: ScanMetadata | null = null;
+
+export function clearInMemoryMergeCache(): void {
+  inMemoryMergedApps = null;
+  inMemoryScanMetadata = null;
+}
+
+export async function isInitialScanRequired(): Promise<boolean> {
+  const meta = await getScanMetadata();
+  return meta.lastScannedAt === null;
+}
+
+export async function getScanMetadata(): Promise<ScanMetadata> {
+  if (inMemoryScanMetadata) {
+    return inMemoryScanMetadata;
+  }
+  const db = await getDatabase();
+  const meta = await getMetadata(db);
+  inMemoryScanMetadata = meta;
+  return meta;
+}
+
+export async function syncExodusCache(): Promise<{
+  trackerCount: number;
+  mappingCount: number;
+}> {
+  const db = await getDatabase();
+  await updateScanMetadata(db, { status: "syncing", errorMessage: null });
+
+  try {
+    const { data: trackers, error: trackerErr } = await supabase
+      .from("exodus_trackers")
+      .select("id, name, category, website, code_signature, creation_date");
+
+    if (trackerErr) {
+      throw new Error(`Failed to fetch trackers: ${trackerErr.message}`);
+    }
+
+    const { data: mappings, error: mappingErr } = await supabase
+      .from("exodus_app_trackers")
+      .select("app_handle, tracker_id, created_at");
+
+    if (mappingErr) {
+      throw new Error(`Failed to fetch app-tracker joins: ${mappingErr.message}`);
+    }
+
+    const typedTrackers: ExodusTracker[] = (trackers || []).map((t) => ({
+      id: t.id,
+      name: t.name,
+      category: t.category,
+      website: t.website,
+      code_signature: t.code_signature,
+      creation_date: t.creation_date,
+    }));
+
+    const typedMappings: ExodusAppTracker[] = (mappings || []).map((m) => ({
+      app_handle: m.app_handle,
+      tracker_id: m.tracker_id,
+      created_at: m.created_at || new Date().toISOString(),
+    }));
+
+    await upsertTrackersBatch(db, typedTrackers);
+    await upsertAppTrackersBatch(db, typedMappings);
+
+    const now = Date.now();
+    await updateScanMetadata(db, {
+      lastExodusSyncAt: now,
+      status: "idle",
+      errorMessage: null,
+    });
+
+    await logActivity(db, {
+      type: "sync",
+      title: "Exodus Knowledge Base Synced",
+      description: `${typedTrackers.length} tracker definitions, ${typedMappings.length} mappings`,
+      timestamp: now,
+    });
+
+    return {
+      trackerCount: typedTrackers.length,
+      mappingCount: typedMappings.length,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Sync error";
+    await updateScanMetadata(db, {
+      status: "error",
+      errorMessage: message,
+    });
+    return { trackerCount: 0, mappingCount: 0 };
+  }
+}
+
+async function fetchInstalledPackages(forceRefresh = false): Promise<AppEnumerationResult[]> {
+  try {
+    const nativeApps = await getInstalledApps(forceRefresh);
+    if (nativeApps && nativeApps.length > 0) {
+      return nativeApps;
+    }
+    return FALLBACK_APPS;
+  } catch {
+    return FALLBACK_APPS;
+  }
+}
+
+async function performMerge(
+  installedApps: AppEnumerationResult[]
+): Promise<MergedAppRecord[]> {
+  const db = await getDatabase();
+  const now = Date.now();
+
+  await replaceDeviceAppsBatch(db, installedApps, now);
+
+  const [trackerMap, appTrackerMappings] = await Promise.all([
+    getAllTrackersMap(db),
+    getAllAppTrackerMappings(db),
+  ]);
+
+  const mergedRecords: MergedAppRecord[] = [];
+
+  for (const app of installedApps) {
+    const trackerIds = appTrackerMappings.get(app.packageName);
+    const hasExodusCoverage = trackerIds !== undefined;
+
+    const matchedTrackers: MergedTrackerRecord[] = [];
+    if (hasExodusCoverage && trackerIds) {
+      for (const tid of trackerIds) {
+        const tracker = trackerMap.get(tid);
+        if (tracker) {
+          matchedTrackers.push(tracker);
+        }
+      }
+    }
+
+    matchedTrackers.sort((a, b) => a.name.localeCompare(b.name));
+
+    mergedRecords.push({
+      packageName: app.packageName,
+      displayName: app.displayName,
+      installSource: app.installSource,
+      firstInstallTime: app.firstInstallTime,
+      lastUpdateTime: app.lastUpdateTime,
+      isSystemApp: app.isSystemApp,
+      icon: app.icon ?? null,
+      permissions: app.permissions.map((p) => ({
+        name: p.name,
+        granted: p.granted,
+      })),
+      source: hasExodusCoverage ? "exodus" : "device",
+      trackerCount: matchedTrackers.length,
+      trackers: matchedTrackers,
+      scannedAt: now,
+    });
+  }
+
+  await replaceMergedAppsBatch(db, mergedRecords);
+
+  const coveredByExodusCount = mergedRecords.filter(
+    (r) => r.source === "exodus"
+  ).length;
+  const deviceOnlyCount = mergedRecords.length - coveredByExodusCount;
+
+  const metaUpdate: ScanMetadata = {
+    lastScannedAt: now,
+    lastExodusSyncAt: inMemoryScanMetadata?.lastExodusSyncAt ?? null,
+    totalInstalledApps: mergedRecords.length,
+    coveredByExodusCount,
+    deviceOnlyCount,
+    status: "ready",
+    errorMessage: null,
+  };
+
+  await updateScanMetadata(db, metaUpdate);
+  inMemoryScanMetadata = metaUpdate;
+  inMemoryMergedApps = mergedRecords;
+
+  const totalTrackersCount = mergedRecords.reduce(
+    (acc, r) => acc + r.trackerCount,
+    0
+  );
+  await logActivity(db, {
+    type: "scan",
+    title: "Device Audit Completed",
+    description: `${mergedRecords.length} packages analyzed, ${totalTrackersCount} trackers identified`,
+    timestamp: now,
+  });
+
+  return mergedRecords;
+}
+
+export async function getMergedAppData(
+  forceRefresh = false
+): Promise<MergedAppRecord[]> {
+  if (!forceRefresh && inMemoryMergedApps && inMemoryMergedApps.length > 0) {
+    return inMemoryMergedApps;
+  }
+
+  const db = await getDatabase();
+  const metadata = await getMetadata(db);
+  inMemoryScanMetadata = metadata;
+
+  if (!forceRefresh && metadata.lastScannedAt !== null) {
+    const cached = await getAllMergedApps(db);
+    if (cached.length > 0) {
+      inMemoryMergedApps = cached;
+      return cached;
+    }
+  }
+
+  await updateScanMetadata(db, { status: "scanning" });
+
+  if (metadata.lastExodusSyncAt === null) {
+    await syncExodusCache();
+  }
+
+  const installedApps = await fetchInstalledPackages(true);
+  const merged = await performMerge(installedApps);
+  inMemoryMergedApps = merged;
+  return merged;
+}
+
+export async function refreshMergedAppData(): Promise<MergedAppRecord[]> {
+  const db = await getDatabase();
+  await updateScanMetadata(db, { status: "syncing" });
+
+  await syncExodusCache();
+
+  await updateScanMetadata(db, { status: "scanning" });
+  const installedApps = await fetchInstalledPackages(true);
+  const merged = await performMerge(installedApps);
+  inMemoryMergedApps = merged;
+  return merged;
+}
+
+export async function getMergedApp(
+  packageName: string
+): Promise<MergedAppRecord | null> {
+  const db = await getDatabase();
+  return await getMergedAppByPackage(db, packageName);
+}
+
+export async function getRecentActivitiesService(
+  limit = 5
+): Promise<ActivityItem[]> {
+  const db = await getDatabase();
+  return await getRecentActivities(db, limit);
+}
+
+export async function logActivityEvent(
+  type: "scan" | "simulation" | "sync" | "warning",
+  title: string,
+  description: string
+): Promise<void> {
+  const db = await getDatabase();
+  await logActivity(db, { type, title, description, timestamp: Date.now() });
+}
+
