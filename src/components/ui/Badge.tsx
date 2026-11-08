@@ -37,7 +37,7 @@ const variantStyles: Record<
   },
 };
 
-export const Badge: React.FC<BadgeProps> = ({
+const BadgeComponent: React.FC<BadgeProps> = ({
   label,
   variant = "safe",
   useMono = false,
@@ -70,6 +70,8 @@ export const Badge: React.FC<BadgeProps> = ({
     </View>
   );
 };
+
+export const Badge = React.memo(BadgeComponent);
 
 const styles = StyleSheet.create({
   badge: {

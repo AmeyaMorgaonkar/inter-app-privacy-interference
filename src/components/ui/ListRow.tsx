@@ -29,7 +29,7 @@ export interface ListRowProps {
   style?: ViewStyle;
 }
 
-export const ListRow: React.FC<ListRowProps> = ({
+const ListRowComponent: React.FC<ListRowProps> = ({
   title,
   subtitle,
   useMonoSubtitle = true,
@@ -149,6 +149,8 @@ export const ListRow: React.FC<ListRowProps> = ({
     </View>
   );
 };
+
+export const ListRow = React.memo(ListRowComponent);
 
 const styles = StyleSheet.create({
   wrapper: {

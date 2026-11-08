@@ -19,6 +19,87 @@ import { useAppStore } from "../store/useAppStore";
 import { colors, fontSizes, fonts, radii, spacing } from "../theme/tokens";
 import { MergedAppRecord } from "../types/merge";
 
+interface AppItemRowProps {
+  item: MergedAppRecord;
+  onSelect: (item: MergedAppRecord) => void;
+}
+
+const AppItemRow = React.memo<AppItemRowProps>(({ item, onSelect }) => {
+  const isExodus = item.source === "exodus";
+  const grantedCount = useMemo(
+    () => item.permissions.filter((p) => p.granted).length,
+    [item.permissions]
+  );
+
+  return (
+    <CardGroup style={styles.appCardGroup}>
+      <ListRow
+        title={item.displayName}
+        subtitle={item.packageName}
+        useMonoSubtitle
+        leftIcon={
+          item.icon ? (
+            <Image source={{ uri: item.icon }} style={styles.appIcon} />
+          ) : (
+            <View style={styles.appIconPlaceholder}>
+              <Text style={styles.appIconText}>
+                {item.displayName.charAt(0).toUpperCase()}
+              </Text>
+            </View>
+          )
+        }
+        rightElement={
+          <View style={styles.badgeRow}>
+            <Badge
+              label={isExodus ? "EXODUS" : "DEVICE ONLY"}
+              variant={isExodus ? "safe" : "moderate"}
+              useMono
+            />
+          </View>
+        }
+        onPress={() => onSelect(item)}
+      />
+
+      <View style={styles.appCardDetails}>
+        <View style={styles.detailRow}>
+          <Text style={styles.detailLabel}>Trackers:</Text>
+          <TouchableOpacity
+            onPress={() => onSelect(item)}
+            style={styles.clickableValue}
+          >
+            <Text
+              style={[
+                styles.trackerBadgeText,
+                item.trackerCount > 0 && { color: colors.warning },
+              ]}
+            >
+              {item.trackerCount} detected ›
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.detailRow}>
+          <Text style={styles.detailLabel}>Permissions:</Text>
+          <TouchableOpacity
+            onPress={() => onSelect(item)}
+            style={styles.clickableValue}
+          >
+            <Text style={styles.detailValue}>
+              {grantedCount} granted / {item.permissions.length} total ›
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {!isExodus && (
+          <Text style={styles.fallbackNotice}>
+            No Exodus catalog entry. Flagged for Milestone 12 fallback inference.
+          </Text>
+        )}
+      </View>
+    </CardGroup>
+  );
+});
+
 export const AppEnumerationDebugScreen: React.FC = () => {
   const apps = useAppStore((s) => s.apps);
   const metadata = useAppStore((s) => s.metadata);
@@ -38,6 +119,10 @@ export const AppEnumerationDebugScreen: React.FC = () => {
       setErrorMsg(msg);
     }
   }, [refresh]);
+
+  const handleSelectApp = useCallback((app: MergedAppRecord) => {
+    setSelectedApp(app);
+  }, []);
 
   const filteredApps = useMemo(() => {
     return apps.filter((app) => {
@@ -89,7 +174,7 @@ export const AppEnumerationDebugScreen: React.FC = () => {
 
           <TouchableOpacity
             style={styles.refreshButton}
-            onPress={() => onRefresh()}
+            onPress={onRefresh}
             disabled={refreshing || loading}
           >
             {refreshing ? (
@@ -164,6 +249,10 @@ export const AppEnumerationDebugScreen: React.FC = () => {
           data={filteredApps}
           keyExtractor={(item) => item.packageName}
           contentContainerStyle={styles.listContent}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          removeClippedSubviews={true}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -176,78 +265,9 @@ export const AppEnumerationDebugScreen: React.FC = () => {
               <Text style={styles.emptyText}>No packages match filter criteria.</Text>
             </View>
           }
-          renderItem={({ item }) => {
-            const grantedCount = item.permissions.filter((p) => p.granted).length;
-            const isExodus = item.source === "exodus";
-
-            return (
-              <CardGroup style={styles.appCardGroup}>
-                <ListRow
-                  title={item.displayName}
-                  subtitle={item.packageName}
-                  useMonoSubtitle
-                  leftIcon={
-                    item.icon ? (
-                      <Image source={{ uri: item.icon }} style={styles.appIcon} />
-                    ) : (
-                      <View style={styles.appIconPlaceholder}>
-                        <Text style={styles.appIconText}>
-                          {item.displayName.charAt(0).toUpperCase()}
-                        </Text>
-                      </View>
-                    )
-                  }
-                  rightElement={
-                    <View style={styles.badgeRow}>
-                      <Badge
-                        label={isExodus ? "EXODUS" : "DEVICE ONLY"}
-                        variant={isExodus ? "safe" : "moderate"}
-                        useMono
-                      />
-                    </View>
-                  }
-                  onPress={() => setSelectedApp(item)}
-                />
-
-                <View style={styles.appCardDetails}>
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Trackers:</Text>
-                    <TouchableOpacity
-                      onPress={() => setSelectedApp(item)}
-                      style={styles.clickableValue}
-                    >
-                      <Text
-                        style={[
-                          styles.trackerBadgeText,
-                          item.trackerCount > 0 && { color: colors.warning },
-                        ]}
-                      >
-                        {item.trackerCount} detected ›
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Permissions:</Text>
-                    <TouchableOpacity
-                      onPress={() => setSelectedApp(item)}
-                      style={styles.clickableValue}
-                    >
-                      <Text style={styles.detailValue}>
-                        {grantedCount} granted / {item.permissions.length} total ›
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {!isExodus && (
-                    <Text style={styles.fallbackNotice}>
-                      No Exodus catalog entry. Flagged for Milestone 12 fallback inference.
-                    </Text>
-                  )}
-                </View>
-              </CardGroup>
-            );
-          }}
+          renderItem={({ item }) => (
+            <AppItemRow item={item} onSelect={handleSelectApp} />
+          )}
         />
       )}
 

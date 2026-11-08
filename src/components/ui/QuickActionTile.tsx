@@ -11,7 +11,7 @@ export interface QuickActionTileProps {
   style?: ViewStyle;
 }
 
-export const QuickActionTile: React.FC<QuickActionTileProps> = ({
+const QuickActionTileComponent: React.FC<QuickActionTileProps> = ({
   title,
   subtitle,
   icon,
@@ -41,6 +41,8 @@ export const QuickActionTile: React.FC<QuickActionTileProps> = ({
     </TouchableOpacity>
   );
 };
+
+export const QuickActionTile = React.memo(QuickActionTileComponent);
 
 const styles = StyleSheet.create({
   tile: {
