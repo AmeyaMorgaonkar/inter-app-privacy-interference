@@ -1,6 +1,7 @@
 import { AppNode, CorrelationGraph, DeviceRiskSummary, Edge, SdkNode, SimulationState } from "../types/graph";
 import { MergedAppRecord, MergedTrackerRecord } from "../types/merge";
 import { computeAggregateExposureScore, computeCompositeRiskScore } from "./scoring";
+import { timeSync } from "../utils/perf";
 
 interface NormalizedAppInput {
   packageName: string;
@@ -80,85 +81,87 @@ export function buildCorrelationGraph(
   apps: MergedAppRecord[],
   simulation?: SimulationState
 ): CorrelationGraph {
-  const inputApps = normalizeInputApps(apps, simulation);
+  return timeSync("Graph Computation", () => {
+    const inputApps = normalizeInputApps(apps, simulation);
 
-  const trackerOccurrences = new Map<number, number>();
-  const trackerMetadataMap = new Map<number, MergedTrackerRecord>();
-  const trackerToAppIds = new Map<number, string[]>();
+    const trackerOccurrences = new Map<number, number>();
+    const trackerMetadataMap = new Map<number, MergedTrackerRecord>();
+    const trackerToAppIds = new Map<number, string[]>();
 
-  for (const app of inputApps) {
-    for (const tracker of app.trackers) {
-      trackerOccurrences.set(
-        tracker.id,
-        (trackerOccurrences.get(tracker.id) || 0) + 1
-      );
-      if (!trackerMetadataMap.has(tracker.id)) {
-        trackerMetadataMap.set(tracker.id, tracker);
-      }
-      const appList = trackerToAppIds.get(tracker.id);
-      if (appList) {
-        appList.push(app.packageName);
-      } else {
-        trackerToAppIds.set(tracker.id, [app.packageName]);
+    for (const app of inputApps) {
+      for (const tracker of app.trackers) {
+        trackerOccurrences.set(
+          tracker.id,
+          (trackerOccurrences.get(tracker.id) || 0) + 1
+        );
+        if (!trackerMetadataMap.has(tracker.id)) {
+          trackerMetadataMap.set(tracker.id, tracker);
+        }
+        const appList = trackerToAppIds.get(tracker.id);
+        if (appList) {
+          appList.push(app.packageName);
+        } else {
+          trackerToAppIds.set(tracker.id, [app.packageName]);
+        }
       }
     }
-  }
 
-  const appNodes: AppNode[] = [];
-  const edges: Edge[] = [];
+    const appNodes: AppNode[] = [];
+    const edges: Edge[] = [];
 
-  for (const app of inputApps) {
-    const risk = computeCompositeRiskScore(
-      app.trackers,
-      app.permissions,
-      trackerOccurrences
-    );
+    for (const app of inputApps) {
+      const risk = computeCompositeRiskScore(
+        app.trackers,
+        app.permissions,
+        trackerOccurrences
+      );
 
-    appNodes.push({
-      id: app.packageName,
-      type: "app",
-      label: app.displayName,
-      installed: app.installed,
-      iconUri: app.iconUri,
-      permissions: app.permissions,
-      riskScore: risk.score,
-      source: app.source,
-    });
+      appNodes.push({
+        id: app.packageName,
+        type: "app",
+        label: app.displayName,
+        installed: app.installed,
+        iconUri: app.iconUri,
+        permissions: app.permissions,
+        riskScore: risk.score,
+        source: app.source,
+      });
 
-    for (const tracker of app.trackers) {
-      edges.push({
-        source: app.packageName,
-        target: String(tracker.id),
-        relation: "embeds",
+      for (const tracker of app.trackers) {
+        edges.push({
+          source: app.packageName,
+          target: String(tracker.id),
+          relation: "embeds",
+        });
+      }
+    }
+
+    const sdkNodes: SdkNode[] = [];
+    for (const [trackerId, appIds] of trackerToAppIds.entries()) {
+      const tracker = trackerMetadataMap.get(trackerId);
+      if (!tracker) continue;
+
+      sdkNodes.push({
+        id: String(trackerId),
+        type: "sdk",
+        label: tracker.name,
+        category: tracker.category || "Uncategorized",
+        vendor: extractVendor(tracker),
+        appIds,
       });
     }
-  }
 
-  const sdkNodes: SdkNode[] = [];
-  for (const [trackerId, appIds] of trackerToAppIds.entries()) {
-    const tracker = trackerMetadataMap.get(trackerId);
-    if (!tracker) continue;
+    sdkNodes.sort((a, b) => b.appIds.length - a.appIds.length || a.label.localeCompare(b.label));
+    appNodes.sort((a, b) => b.riskScore - a.riskScore || a.label.localeCompare(b.label));
 
-    sdkNodes.push({
-      id: String(trackerId),
-      type: "sdk",
-      label: tracker.name,
-      category: tracker.category || "Uncategorized",
-      vendor: extractVendor(tracker),
-      appIds,
-    });
-  }
-
-  sdkNodes.sort((a, b) => b.appIds.length - a.appIds.length || a.label.localeCompare(b.label));
-  appNodes.sort((a, b) => b.riskScore - a.riskScore || a.label.localeCompare(b.label));
-
-  return {
-    nodes: [...appNodes, ...sdkNodes],
-    appNodes,
-    sdkNodes,
-    edges,
-    timestamp: Date.now(),
-  };
+    return {
+      nodes: [...appNodes, ...sdkNodes],
+      appNodes,
+      sdkNodes,
+      edges,
+      timestamp: Date.now(),
+    };
+  });
 }
 
 export function sharedTrackerCount(

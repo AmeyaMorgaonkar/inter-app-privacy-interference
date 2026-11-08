@@ -1,4 +1,5 @@
 import { MergedPermissionRecord, MergedTrackerRecord } from "../types/merge";
+import { timeSync } from "../utils/perf";
 
 const HIGH_RISK_CATEGORIES = new Set([
   "advertising",
@@ -131,23 +132,25 @@ export function computeCompositeRiskScore(
   const cached = scoreCache.get(cacheKey);
   if (cached) return cached;
 
-  const trackerCountScore = calculateTrackerCountScore(trackers.length);
-  const categorySeverityScore = calculateCategorySeverityScore(trackers, permissions);
-  const trackerIds = trackers.map((t) => t.id);
-  const crossAppSharingScore = calculateCrossAppSharingScore(
-    trackerIds,
-    trackerAppOccurrences
-  );
+  const result = timeSync("Risk Scoring", () => {
+    const trackerCountScore = calculateTrackerCountScore(trackers.length);
+    const categorySeverityScore = calculateCategorySeverityScore(trackers, permissions);
+    const trackerIds = trackers.map((t) => t.id);
+    const crossAppSharingScore = calculateCrossAppSharingScore(
+      trackerIds,
+      trackerAppOccurrences
+    );
 
-  const rawTotal = trackerCountScore + categorySeverityScore + crossAppSharingScore;
-  const score = Math.max(0, Math.min(100, Math.round(rawTotal)));
+    const rawTotal = trackerCountScore + categorySeverityScore + crossAppSharingScore;
+    const score = Math.max(0, Math.min(100, Math.round(rawTotal)));
 
-  const result: RiskScoreBreakdown = {
-    score,
-    trackerCountScore,
-    categorySeverityScore,
-    crossAppSharingScore,
-  };
+    return {
+      score,
+      trackerCountScore,
+      categorySeverityScore,
+      crossAppSharingScore,
+    };
+  });
 
   scoreCache.set(cacheKey, result);
   return result;

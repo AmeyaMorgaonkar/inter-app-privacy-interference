@@ -1,5 +1,6 @@
 import { AppEnumerationResult, getInstalledApps } from "../../modules/package-manager";
 import { getDatabase } from "../db/client";
+import { timeAsync } from "../utils/perf";
 import {
   ActivityItem,
   getRecentActivities,
@@ -126,53 +127,74 @@ export async function syncExodusCache(
     let typedTrackers: ExodusTracker[] = [];
     let typedMappings: ExodusAppTracker[] = [];
 
-    if (targetPackages && targetPackages.length > 0) {
-      const { data: rpcData, error: rpcErr } = await supabase.rpc(
-        "lookup_packages_trackers",
-        { package_names: targetPackages }
-      );
+    const fetchResult = await timeAsync("API Batch Lookup", async () => {
+      let trackers: ExodusTracker[] = [];
+      let mappings: ExodusAppTracker[] = [];
 
-      if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0) {
-        const trackerMap = new Map<number, ExodusTracker>();
-        for (const row of rpcData) {
-          typedMappings.push({
-            app_handle: row.app_handle,
-            tracker_id: row.tracker_id,
+      if (targetPackages && targetPackages.length > 0) {
+        const { data: rpcData, error: rpcErr } = await supabase.rpc(
+          "lookup_packages_trackers",
+          { package_names: targetPackages }
+        );
+
+        if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0) {
+          const trackerMap = new Map<number, ExodusTracker>();
+          for (const row of rpcData) {
+            mappings.push({
+              app_handle: row.app_handle,
+              tracker_id: row.tracker_id,
+              created_at: new Date().toISOString(),
+            });
+
+            if (!trackerMap.has(row.tracker_id)) {
+              trackerMap.set(row.tracker_id, {
+                id: row.tracker_id,
+                name: row.name,
+                category: row.category,
+                website: row.website,
+                code_signature: null,
+                creation_date: null,
+              });
+            }
+          }
+          trackers = Array.from(trackerMap.values());
+        } else {
+          const { data: appMappings } = await supabase
+            .from("exodus_app_trackers")
+            .select("app_handle, tracker_id")
+            .in("app_handle", targetPackages);
+
+          mappings = (appMappings || []).map((m) => ({
+            app_handle: m.app_handle,
+            tracker_id: m.tracker_id,
             created_at: new Date().toISOString(),
-          });
+          }));
 
-          if (!trackerMap.has(row.tracker_id)) {
-            trackerMap.set(row.tracker_id, {
-              id: row.tracker_id,
-              name: row.name,
-              category: row.category,
-              website: row.website,
+          const trackerIds = [...new Set(mappings.map((m) => m.tracker_id))];
+          if (trackerIds.length > 0) {
+            const { data: trackerRows } = await supabase
+              .from("exodus_trackers")
+              .select("id, name, category, website")
+              .in("id", trackerIds);
+
+            trackers = (trackerRows || []).map((t) => ({
+              id: t.id,
+              name: t.name,
+              category: t.category,
+              website: t.website,
               code_signature: null,
               creation_date: null,
-            });
+            }));
           }
         }
-        typedTrackers = Array.from(trackerMap.values());
       } else {
-        const { data: mappings } = await supabase
-          .from("exodus_app_trackers")
-          .select("app_handle, tracker_id")
-          .in("app_handle", targetPackages);
+        const { data: trackerRows, error: trackerErr } = await supabase
+          .from("exodus_trackers")
+          .select("id, name, category, website")
+          .limit(300);
 
-        typedMappings = (mappings || []).map((m) => ({
-          app_handle: m.app_handle,
-          tracker_id: m.tracker_id,
-          created_at: new Date().toISOString(),
-        }));
-
-        const trackerIds = [...new Set(typedMappings.map((m) => m.tracker_id))];
-        if (trackerIds.length > 0) {
-          const { data: trackers } = await supabase
-            .from("exodus_trackers")
-            .select("id, name, category, website")
-            .in("id", trackerIds);
-
-          typedTrackers = (trackers || []).map((t) => ({
+        if (!trackerErr && trackerRows) {
+          trackers = trackerRows.map((t) => ({
             id: t.id,
             name: t.name,
             category: t.category,
@@ -182,23 +204,12 @@ export async function syncExodusCache(
           }));
         }
       }
-    } else {
-      const { data: trackers, error: trackerErr } = await supabase
-        .from("exodus_trackers")
-        .select("id, name, category, website")
-        .limit(300);
 
-      if (!trackerErr && trackers) {
-        typedTrackers = trackers.map((t) => ({
-          id: t.id,
-          name: t.name,
-          category: t.category,
-          website: t.website,
-          code_signature: null,
-          creation_date: null,
-        }));
-      }
-    }
+      return { trackers, mappings };
+    });
+
+    typedTrackers = fetchResult.trackers;
+    typedMappings = fetchResult.mappings;
 
     if (typedTrackers.length > 0) {
       await upsertTrackersBatch(db, typedTrackers);
@@ -237,7 +248,7 @@ export async function syncExodusCache(
 
 async function fetchInstalledPackages(forceRefresh = false): Promise<AppEnumerationResult[]> {
   try {
-    const nativeApps = await getInstalledApps(forceRefresh);
+    const nativeApps = await timeAsync("App Enumeration", () => getInstalledApps(forceRefresh));
     if (nativeApps && nativeApps.length > 0) {
       return nativeApps;
     }
