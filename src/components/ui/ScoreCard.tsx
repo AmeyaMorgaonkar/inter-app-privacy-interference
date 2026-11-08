@@ -10,6 +10,7 @@ export interface ScoreCardProps {
   lastScanText?: string;
   actionLabel?: string;
   onActionPress?: () => void;
+  invertGaugeColor?: boolean;
   style?: ViewStyle;
 }
 
@@ -20,6 +21,7 @@ export const ScoreCard: React.FC<ScoreCardProps> = ({
   lastScanText = "Last scanned 5m ago",
   actionLabel,
   onActionPress,
+  invertGaugeColor = false,
   style,
 }) => {
   const normalizedScore = Math.min(100, Math.max(0, score));
@@ -32,12 +34,17 @@ export const ScoreCard: React.FC<ScoreCardProps> = ({
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (circumference * normalizedScore) / 100;
 
-  const gaugeColor =
-    normalizedScore >= 75
-      ? colors.accent
-      : normalizedScore >= 45
+  const gaugeColor = invertGaugeColor
+    ? normalizedScore >= 70
+      ? colors.danger
+      : normalizedScore >= 40
       ? colors.warning
-      : colors.danger;
+      : colors.accent
+    : normalizedScore >= 75
+    ? colors.accent
+    : normalizedScore >= 45
+    ? colors.warning
+    : colors.danger;
 
   return (
     <View style={[styles.card, style]}>

@@ -67,3 +67,4 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ apps, simulationState: sim, graph, riskSummary });
   },
 }));
+

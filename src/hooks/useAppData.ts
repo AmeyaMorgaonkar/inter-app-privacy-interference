@@ -64,3 +64,4 @@ export function useInitializeAppData() {
     refresh: refreshMutation.mutateAsync,
   };
 }
+

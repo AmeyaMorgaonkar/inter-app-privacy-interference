@@ -26,3 +26,4 @@ AS $$
 $$;
 
 GRANT EXECUTE ON FUNCTION public.lookup_packages_trackers(text[]) TO anon, authenticated, service_role;
+

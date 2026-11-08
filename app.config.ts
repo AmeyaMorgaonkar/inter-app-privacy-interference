@@ -24,9 +24,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   web: {
     favicon: "./assets/favicon.png",
   },
+  plugins: ["expo-sqlite"],
   extra: {
     supabaseUrl: process.env.SUPABASE_URL,
     supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
-    exodusApiKey: process.env.EXODUS_API_KEY,
   },
 });

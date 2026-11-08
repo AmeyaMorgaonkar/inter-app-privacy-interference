@@ -33,3 +33,4 @@ export async function timeAsync<T>(label: string, fn: () => Promise<T>): Promise
   }
   return await fn();
 }
+

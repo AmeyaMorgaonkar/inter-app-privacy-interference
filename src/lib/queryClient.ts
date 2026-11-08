@@ -42,3 +42,4 @@ export async function fetchScanMetadataQuery() {
 export async function fetchRecentActivitiesQuery() {
   return await getRecentActivitiesService(5);
 }
+
