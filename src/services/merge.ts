@@ -113,7 +113,9 @@ export async function getScanMetadata(): Promise<ScanMetadata> {
   return meta;
 }
 
-export async function syncExodusCache(): Promise<{
+export async function syncExodusCache(
+  targetPackages?: string[]
+): Promise<{
   trackerCount: number;
   mappingCount: number;
 }> {
@@ -121,39 +123,89 @@ export async function syncExodusCache(): Promise<{
   await updateScanMetadata(db, { status: "syncing", errorMessage: null });
 
   try {
-    const { data: trackers, error: trackerErr } = await supabase
-      .from("exodus_trackers")
-      .select("id, name, category, website, code_signature, creation_date");
+    let typedTrackers: ExodusTracker[] = [];
+    let typedMappings: ExodusAppTracker[] = [];
 
-    if (trackerErr) {
-      throw new Error(`Failed to fetch trackers: ${trackerErr.message}`);
+    if (targetPackages && targetPackages.length > 0) {
+      const { data: rpcData, error: rpcErr } = await supabase.rpc(
+        "lookup_packages_trackers",
+        { package_names: targetPackages }
+      );
+
+      if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0) {
+        const trackerMap = new Map<number, ExodusTracker>();
+        for (const row of rpcData) {
+          typedMappings.push({
+            app_handle: row.app_handle,
+            tracker_id: row.tracker_id,
+            created_at: new Date().toISOString(),
+          });
+
+          if (!trackerMap.has(row.tracker_id)) {
+            trackerMap.set(row.tracker_id, {
+              id: row.tracker_id,
+              name: row.name,
+              category: row.category,
+              website: row.website,
+              code_signature: null,
+              creation_date: null,
+            });
+          }
+        }
+        typedTrackers = Array.from(trackerMap.values());
+      } else {
+        const { data: mappings } = await supabase
+          .from("exodus_app_trackers")
+          .select("app_handle, tracker_id")
+          .in("app_handle", targetPackages);
+
+        typedMappings = (mappings || []).map((m) => ({
+          app_handle: m.app_handle,
+          tracker_id: m.tracker_id,
+          created_at: new Date().toISOString(),
+        }));
+
+        const trackerIds = [...new Set(typedMappings.map((m) => m.tracker_id))];
+        if (trackerIds.length > 0) {
+          const { data: trackers } = await supabase
+            .from("exodus_trackers")
+            .select("id, name, category, website")
+            .in("id", trackerIds);
+
+          typedTrackers = (trackers || []).map((t) => ({
+            id: t.id,
+            name: t.name,
+            category: t.category,
+            website: t.website,
+            code_signature: null,
+            creation_date: null,
+          }));
+        }
+      }
+    } else {
+      const { data: trackers, error: trackerErr } = await supabase
+        .from("exodus_trackers")
+        .select("id, name, category, website")
+        .limit(300);
+
+      if (!trackerErr && trackers) {
+        typedTrackers = trackers.map((t) => ({
+          id: t.id,
+          name: t.name,
+          category: t.category,
+          website: t.website,
+          code_signature: null,
+          creation_date: null,
+        }));
+      }
     }
 
-    const { data: mappings, error: mappingErr } = await supabase
-      .from("exodus_app_trackers")
-      .select("app_handle, tracker_id, created_at");
-
-    if (mappingErr) {
-      throw new Error(`Failed to fetch app-tracker joins: ${mappingErr.message}`);
+    if (typedTrackers.length > 0) {
+      await upsertTrackersBatch(db, typedTrackers);
     }
-
-    const typedTrackers: ExodusTracker[] = (trackers || []).map((t) => ({
-      id: t.id,
-      name: t.name,
-      category: t.category,
-      website: t.website,
-      code_signature: t.code_signature,
-      creation_date: t.creation_date,
-    }));
-
-    const typedMappings: ExodusAppTracker[] = (mappings || []).map((m) => ({
-      app_handle: m.app_handle,
-      tracker_id: m.tracker_id,
-      created_at: m.created_at || new Date().toISOString(),
-    }));
-
-    await upsertTrackersBatch(db, typedTrackers);
-    await upsertAppTrackersBatch(db, typedMappings);
+    if (typedMappings.length > 0) {
+      await upsertAppTrackersBatch(db, typedMappings);
+    }
 
     const now = Date.now();
     await updateScanMetadata(db, {
@@ -301,11 +353,12 @@ export async function getMergedAppData(
 
   await updateScanMetadata(db, { status: "scanning" });
 
+  const installedApps = await fetchInstalledPackages(forceRefresh);
+
   if (metadata.lastExodusSyncAt === null) {
-    await syncExodusCache();
+    await syncExodusCache(installedApps.map((a) => a.packageName));
   }
 
-  const installedApps = await fetchInstalledPackages(true);
   const merged = await performMerge(installedApps);
   inMemoryMergedApps = merged;
   return merged;
@@ -315,10 +368,10 @@ export async function refreshMergedAppData(): Promise<MergedAppRecord[]> {
   const db = await getDatabase();
   await updateScanMetadata(db, { status: "syncing" });
 
-  await syncExodusCache();
+  const installedApps = await fetchInstalledPackages(true);
+  await syncExodusCache(installedApps.map((a) => a.packageName));
 
   await updateScanMetadata(db, { status: "scanning" });
-  const installedApps = await fetchInstalledPackages(true);
   const merged = await performMerge(installedApps);
   inMemoryMergedApps = merged;
   return merged;
