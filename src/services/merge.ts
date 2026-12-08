@@ -7,21 +7,31 @@ import {
   logActivity,
 } from "../db/repositories/activityRepository";
 import {
+  deleteMergedApp,
   getAllMergedApps,
   getMergedAppByPackage,
   replaceMergedAppsBatch,
+  upsertMergedApp,
 } from "../db/repositories/mergedAppRepository";
 import {
   getMetadata,
   updateScanMetadata,
 } from "../db/repositories/metadataRepository";
-import { replaceDeviceAppsBatch } from "../db/repositories/deviceAppRepository";
+import {
+  deleteDeviceApp,
+  replaceDeviceAppsBatch,
+  upsertDeviceApp,
+} from "../db/repositories/deviceAppRepository";
 import {
   getAllAppTrackerMappings,
   getAllTrackersMap,
+  getTrackersForApp,
   upsertAppTrackersBatch,
   upsertTrackersBatch,
 } from "../db/repositories/trackerRepository";
+import { isPackageCoveredByExodus } from "../db/repositories/exodusAppRepository";
+import { scanAppForEstimatedTrackers } from "../engine/signatureScan";
+import { useAppStore } from "../store/useAppStore";
 import { supabase } from "../lib/supabase";
 import {
   ExodusAppTracker,
@@ -409,5 +419,162 @@ export async function logActivityEvent(
 ): Promise<void> {
   const db = await getDatabase();
   await logActivity(db, { type, title, description, timestamp: Date.now() });
+}
+
+export async function handlePackageAddedOrUpdated(
+  app: AppEnumerationResult,
+  isUpdate = false
+): Promise<MergedAppRecord> {
+  const db = await getDatabase();
+  const now = Date.now();
+
+  await upsertDeviceApp(db, app, now);
+
+  const coveredByExodus = await isPackageCoveredByExodus(db, app.packageName);
+  let trackers: MergedTrackerRecord[] = [];
+
+  if (coveredByExodus) {
+    trackers = await getTrackersForApp(db, app.packageName);
+  } else {
+    trackers = scanAppForEstimatedTrackers(app);
+  }
+
+  const record: MergedAppRecord = {
+    packageName: app.packageName,
+    displayName: app.displayName,
+    installSource: app.installSource,
+    firstInstallTime: app.firstInstallTime,
+    lastUpdateTime: app.lastUpdateTime,
+    isSystemApp: app.isSystemApp,
+    icon: app.icon ?? null,
+    source: coveredByExodus ? "exodus" : "device",
+    trackerCount: trackers.length,
+    trackers,
+    permissions: app.permissions.map((p) => ({
+      name: p.name,
+      granted: p.granted,
+    })),
+    scannedAt: now,
+  };
+
+  await upsertMergedApp(db, record);
+
+  let currentApps = inMemoryMergedApps;
+  if (!currentApps || currentApps.length === 0) {
+    currentApps = await getAllMergedApps(db);
+  }
+
+  const updatedApps = [
+    ...currentApps.filter((a) => a.packageName !== app.packageName),
+    record,
+  ].sort((a, b) => (a.isSystemApp === b.isSystemApp ? b.trackerCount - a.trackerCount : a.isSystemApp ? 1 : -1));
+
+  inMemoryMergedApps = updatedApps;
+
+  const coveredByExodusCount = updatedApps.filter((a) => a.source === "exodus").length;
+  const deviceOnlyCount = updatedApps.length - coveredByExodusCount;
+
+  const metaUpdate: ScanMetadata = {
+    lastScannedAt: now,
+    lastExodusSyncAt: inMemoryScanMetadata?.lastExodusSyncAt ?? null,
+    totalInstalledApps: updatedApps.length,
+    coveredByExodusCount,
+    deviceOnlyCount,
+    status: "ready",
+    errorMessage: null,
+  };
+
+  await updateScanMetadata(db, metaUpdate);
+  inMemoryScanMetadata = metaUpdate;
+
+  useAppStore.getState().setApps(updatedApps);
+  useAppStore.getState().setMetadata(metaUpdate);
+
+  const actionText = isUpdate ? "App Updated" : "App Installed";
+  await logActivityEvent(
+    "scan",
+    actionText,
+    `${record.displayName} (${record.packageName}) - ${record.trackerCount} trackers`
+  );
+
+  const recent = await getRecentActivities(db, 5);
+  useAppStore.getState().setActivities(recent);
+
+  if (!coveredByExodus) {
+    // Non-blocking background Exodus lookup for unindexed package
+    syncExodusCache([app.packageName])
+      .then(async (result) => {
+        if (result.mappingCount > 0) {
+          const freshCovered = await isPackageCoveredByExodus(db, app.packageName);
+          if (freshCovered) {
+            await handlePackageAddedOrUpdated(app, true);
+          }
+        }
+      })
+      .catch(() => {});
+  }
+
+  return record;
+}
+
+export async function handlePackageAdded(
+  app: AppEnumerationResult
+): Promise<MergedAppRecord> {
+  return handlePackageAddedOrUpdated(app, false);
+}
+
+export async function handlePackageUpdated(
+  app: AppEnumerationResult
+): Promise<MergedAppRecord> {
+  return handlePackageAddedOrUpdated(app, true);
+}
+
+export async function handlePackageRemoved(packageName: string): Promise<void> {
+  const db = await getDatabase();
+  const now = Date.now();
+
+  const existingApp =
+    inMemoryMergedApps?.find((a) => a.packageName === packageName) ??
+    (await getMergedAppByPackage(db, packageName));
+  const displayName = existingApp?.displayName ?? packageName;
+
+  await deleteDeviceApp(db, packageName);
+  await deleteMergedApp(db, packageName);
+
+  let currentApps = inMemoryMergedApps;
+  if (!currentApps || currentApps.length === 0) {
+    currentApps = await getAllMergedApps(db);
+  }
+
+  const updatedApps = currentApps.filter((a) => a.packageName !== packageName);
+  inMemoryMergedApps = updatedApps;
+
+  const coveredByExodusCount = updatedApps.filter((a) => a.source === "exodus").length;
+  const deviceOnlyCount = updatedApps.length - coveredByExodusCount;
+
+  const metaUpdate: ScanMetadata = {
+    lastScannedAt: now,
+    lastExodusSyncAt: inMemoryScanMetadata?.lastExodusSyncAt ?? null,
+    totalInstalledApps: updatedApps.length,
+    coveredByExodusCount,
+    deviceOnlyCount,
+    status: "ready",
+    errorMessage: null,
+  };
+
+  await updateScanMetadata(db, metaUpdate);
+  inMemoryScanMetadata = metaUpdate;
+
+  useAppStore.getState().setApps(updatedApps);
+  useAppStore.getState().setMetadata(metaUpdate);
+
+  await logActivityEvent(
+    "scan",
+    "App Uninstalled",
+    `${displayName} (${packageName}) removed`
+  );
+
+  const recent = await getRecentActivities(db, 5);
+  useAppStore.getState().setActivities(recent);
 }
 

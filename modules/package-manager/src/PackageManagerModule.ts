@@ -24,6 +24,7 @@ interface PackageManagerNativeModule {
   ping(): string;
   getInstalledApps(forceRefresh?: boolean): Promise<AppEnumerationResult[]>;
   getAppIcon(packageName: string): Promise<string | null>;
+  getAppInfo(packageName: string): Promise<AppEnumerationResult | null>;
   addListener(eventName: "onPackageAdded", listener: (app: AppEnumerationResult) => void): { remove(): void };
   addListener(eventName: "onPackageRemoved", listener: (event: PackageRemovedEvent) => void): { remove(): void };
   addListener(eventName: "onPackageUpdated", listener: (app: AppEnumerationResult) => void): { remove(): void };
@@ -41,6 +42,10 @@ export async function getInstalledApps(forceRefresh = false): Promise<AppEnumera
 
 export async function getAppIcon(packageName: string): Promise<string | null> {
   return await PackageManagerModule.getAppIcon(packageName);
+}
+
+export async function getAppInfo(packageName: string): Promise<AppEnumerationResult | null> {
+  return await PackageManagerModule.getAppInfo(packageName);
 }
 
 export function addPackageAddedListener(listener: (app: AppEnumerationResult) => void) {

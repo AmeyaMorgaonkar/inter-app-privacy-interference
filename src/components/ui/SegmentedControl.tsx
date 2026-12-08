@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
-import { colors, fontSizes, fonts, radii, spacing } from "../../theme/tokens";
+import { fontSizes, fonts, radii, spacing, useTheme } from "../../theme/tokens";
 
 export interface SegmentedControlOption {
   label: string;
@@ -20,8 +20,19 @@ export const SegmentedControl: React.FC<SegmentedControlProps> = ({
   onValueChange,
   style,
 }) => {
+  const { colors } = useTheme();
+
   return (
-    <View style={[styles.container, style]}>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.surface2,
+          borderColor: colors.border,
+        },
+        style,
+      ]}
+    >
       {options.map((option) => {
         const isSelected = option.value === selectedValue;
         return (
@@ -29,12 +40,26 @@ export const SegmentedControl: React.FC<SegmentedControlProps> = ({
             key={option.value}
             onPress={() => onValueChange(option.value)}
             activeOpacity={0.75}
-            style={[styles.segment, isSelected && styles.segmentSelected]}
+            style={[
+              styles.segment,
+              isSelected && [
+                styles.segmentSelected,
+                {
+                  backgroundColor: colors.surfaceHover,
+                  borderColor: colors.borderStrong,
+                },
+              ],
+            ]}
           >
             <Text
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.15}
               style={[
                 styles.label,
                 isSelected ? styles.labelSelected : styles.labelUnselected,
+                {
+                  color: isSelected ? colors.foreground : colors.foregroundMuted,
+                },
               ]}
             >
               {option.label}
@@ -49,11 +74,9 @@ export const SegmentedControl: React.FC<SegmentedControlProps> = ({
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
-    backgroundColor: colors.surface2,
     borderRadius: radii.control,
     padding: spacing.xs / 2,
     borderWidth: 1,
-    borderColor: colors.border,
   },
   segment: {
     flex: 1,
@@ -63,19 +86,14 @@ const styles = StyleSheet.create({
     borderRadius: radii.control - 2,
   },
   segmentSelected: {
-    backgroundColor: colors.surfaceHover,
     borderWidth: 1,
-    borderColor: colors.borderStrong,
   },
   label: {
     fontFamily: fonts.sansMedium,
     fontSize: fontSizes.xs,
   },
   labelSelected: {
-    color: colors.foreground,
     fontFamily: fonts.sansSemiBold,
   },
-  labelUnselected: {
-    color: colors.foregroundMuted,
-  },
+  labelUnselected: {},
 });

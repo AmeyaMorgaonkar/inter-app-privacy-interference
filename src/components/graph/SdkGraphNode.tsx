@@ -25,14 +25,19 @@ const SdkGraphNodeComponent: React.FC<SdkGraphNodeProps> = ({
   onPress,
 }) => {
   const isShared = node.appIds.length > 1;
+  const isEstimated = node.isEstimated === true;
   const strokeColor = isSelected
     ? colors.accent
+    : isEstimated
+    ? colors.warning
     : isShared
     ? colors.warning
     : colors.borderStrong;
 
   const fillColor = isSelected
     ? colors.surfaceHover
+    : isEstimated
+    ? colors.warningDim
     : isShared
     ? colors.surface2
     : colors.surface1;
@@ -46,7 +51,7 @@ const SdkGraphNodeComponent: React.FC<SdkGraphNodeProps> = ({
           cx={x}
           cy={y}
           r={radius + 6}
-          stroke={colors.accent}
+          stroke={isEstimated ? colors.warning : colors.accent}
           strokeWidth={2}
           fill="none"
           strokeDasharray="3, 3"
@@ -59,7 +64,8 @@ const SdkGraphNodeComponent: React.FC<SdkGraphNodeProps> = ({
         r={radius}
         fill={fillColor}
         stroke={strokeColor}
-        strokeWidth={isShared ? 2 : 1.2}
+        strokeWidth={isShared || isEstimated ? 2 : 1.2}
+        strokeDasharray={isEstimated ? "3, 2" : undefined}
       />
 
       <SvgText

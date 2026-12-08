@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import Svg, { Line, Rect } from "react-native-svg";
 import { computeGraphLayout } from "../../engine/layout";
-import { colors, fontSizes, fonts, radii, spacing } from "../../theme/tokens";
+import { fontSizes, fonts, radii, spacing, useTheme } from "../../theme/tokens";
 import { AppNode, CorrelationGraph, SdkNode } from "../../types/graph";
 import { AppGraphNode } from "./AppGraphNode";
 import { SdkGraphNode } from "./SdkGraphNode";
@@ -32,6 +32,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
   onSelectSdk,
   onClearSelection,
 }) => {
+  const { colors } = useTheme();
   const [scale, setScale] = useState<number>(DEFAULT_SCALE);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
@@ -223,7 +224,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
 
   return (
     <View
-      style={styles.container}
+      style={[styles.container, { backgroundColor: colors.surface1 }]}
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
         if (width > 0 && height > 0) {
@@ -252,11 +253,25 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
             return null;
           }
 
+          const isEstimated = Boolean(
+            edge.isEstimated || (edge.target.data as SdkNode)?.isEstimated
+          );
+
           const isEdgeHighlighted =
             selectedNodeId &&
             (edge.source.id === selectedNodeId || edge.target.id === selectedNodeId);
 
           const isEdgeDimmed = selectedNodeId && !isEdgeHighlighted;
+
+          const strokeColor = isEdgeHighlighted
+            ? isEstimated
+              ? colors.warning
+              : colors.accent
+            : isEstimated
+            ? colors.warningBorder
+            : isEdgeDimmed
+            ? colors.border
+            : colors.borderStrong;
 
           return (
             <Line
@@ -265,17 +280,12 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
               y1={edge.source.y}
               x2={edge.target.x}
               y2={edge.target.y}
-              stroke={
-                isEdgeHighlighted
-                  ? colors.accent
-                  : isEdgeDimmed
-                  ? "rgba(255, 255, 255, 0.04)"
-                  : "rgba(255, 255, 255, 0.12)"
-              }
-              strokeWidth={isEdgeHighlighted ? 2.5 : 1}
+              stroke={strokeColor}
+              strokeWidth={isEdgeHighlighted ? 2.5 : isEstimated ? 1.5 : 1}
               strokeDasharray={
-                edge.source.type === "app" &&
-                (edge.source.data as AppNode).source === "simulated"
+                isEstimated ||
+                (edge.source.type === "app" &&
+                  (edge.source.data as AppNode).source === "simulated")
                   ? "4, 3"
                   : undefined
               }
@@ -328,39 +338,49 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
           })}
       </Svg>
 
-      <View style={styles.zoomControlCluster}>
+      <View
+        style={[
+          styles.zoomControlCluster,
+          {
+            backgroundColor: colors.surfaceBackdrop,
+            borderColor: colors.border,
+          },
+        ]}
+      >
         <TouchableOpacity
           style={styles.zoomButton}
           onPress={zoomIn}
           accessibilityLabel="Zoom in"
         >
-          <Text style={styles.zoomButtonText}>+</Text>
+          <Text style={[styles.zoomButtonText, { color: colors.foreground }]}>+</Text>
         </TouchableOpacity>
 
-        <View style={styles.zoomDivider} />
+        <View style={[styles.zoomDivider, { backgroundColor: colors.border }]} />
 
         <TouchableOpacity
           style={styles.zoomButton}
           onPress={zoomOut}
           accessibilityLabel="Zoom out"
         >
-          <Text style={styles.zoomButtonText}>−</Text>
+          <Text style={[styles.zoomButtonText, { color: colors.foreground }]}>−</Text>
         </TouchableOpacity>
 
-        <View style={styles.zoomDivider} />
+        <View style={[styles.zoomDivider, { backgroundColor: colors.border }]} />
 
         <TouchableOpacity
           style={styles.zoomButton}
           onPress={resetZoom}
           accessibilityLabel="Reset zoom to 100%"
         >
-          <Text style={styles.zoomResetIcon}>⛶</Text>
+          <Text style={[styles.zoomResetIcon, { color: colors.accent }]}>⛶</Text>
         </TouchableOpacity>
 
-        <View style={styles.zoomDivider} />
+        <View style={[styles.zoomDivider, { backgroundColor: colors.border }]} />
 
         <View style={styles.zoomBadge}>
-          <Text style={styles.zoomBadgeText}>{Math.round(scale * 100)}%</Text>
+          <Text style={[styles.zoomBadgeText, { color: colors.foregroundSubtle }]}>
+            {Math.round(scale * 100)}%
+          </Text>
         </View>
       </View>
     </View>
@@ -370,24 +390,17 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.surface1,
     overflow: "hidden",
     position: "relative",
   },
   zoomControlCluster: {
     position: "absolute",
     right: spacing.md,
-    bottom: 54,
-    backgroundColor: "rgba(10, 10, 10, 0.9)",
-    borderColor: colors.border,
+    bottom: 132,
     borderWidth: 1,
     borderRadius: radii.control,
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
-    elevation: 4,
+    elevation: 0,
   },
   zoomButton: {
     width: 36,
@@ -398,17 +411,14 @@ const styles = StyleSheet.create({
   zoomButtonText: {
     fontFamily: fonts.monoBold,
     fontSize: fontSizes.md,
-    color: colors.foreground,
     lineHeight: 18,
   },
   zoomResetIcon: {
-    fontSize: 13,
-    color: colors.accent,
+    fontSize: fontSizes.sm,
   },
   zoomDivider: {
     width: "75%",
     height: 1,
-    backgroundColor: colors.border,
   },
   zoomBadge: {
     paddingVertical: 2,
@@ -416,7 +426,6 @@ const styles = StyleSheet.create({
   },
   zoomBadgeText: {
     fontFamily: fonts.mono,
-    fontSize: 9,
-    color: colors.foregroundSubtle,
+    fontSize: fontSizes.nano,
   },
 });

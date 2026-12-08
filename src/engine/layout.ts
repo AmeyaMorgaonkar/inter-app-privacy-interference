@@ -22,6 +22,7 @@ export interface GraphLayoutNode extends SimulationNodeDatum {
 export interface GraphLayoutEdge {
   source: GraphLayoutNode;
   target: GraphLayoutNode;
+  isEstimated?: boolean;
 }
 
 export interface GraphBounds {
@@ -112,12 +113,16 @@ export function computeGraphLayout(
       nodeMap.set(node.id, node);
     }
 
-    const simLinks: Array<{ source: GraphLayoutNode; target: GraphLayoutNode }> = [];
+    const simLinks: GraphLayoutEdge[] = [];
     for (const edge of graph.edges) {
       const srcNode = nodeMap.get(edge.source);
       const tgtNode = nodeMap.get(edge.target);
       if (srcNode && tgtNode) {
-        simLinks.push({ source: srcNode, target: tgtNode });
+        simLinks.push({
+          source: srcNode,
+          target: tgtNode,
+          isEstimated: edge.isEstimated,
+        });
       }
     }
 

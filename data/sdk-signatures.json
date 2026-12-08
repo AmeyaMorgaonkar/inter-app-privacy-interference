@@ -1,0 +1,91 @@
+[
+  {
+    "id": 9001,
+    "name": "Google Mobile Ads (AdMob)",
+    "vendor": "Google LLC",
+    "category": "Advertising",
+    "website": "https://admob.google.com",
+    "codeSignature": "com.google.android.gms.ads",
+    "confidence": "medium",
+    "packagePatterns": ["ads", "admob", "advertising"],
+    "requiredPermissions": ["INTERNET", "ACCESS_NETWORK_STATE"]
+  },
+  {
+    "id": 9002,
+    "name": "Meta Audience Network",
+    "vendor": "Meta Platforms, Inc.",
+    "category": "Advertising",
+    "website": "https://facebook.com/audiencenetwork",
+    "codeSignature": "com.facebook.ads",
+    "confidence": "medium",
+    "packagePatterns": ["facebook", "meta"],
+    "requiredPermissions": ["INTERNET"]
+  },
+  {
+    "id": 9003,
+    "name": "AppsFlyer Telemetry",
+    "vendor": "AppsFlyer",
+    "category": "Analytics",
+    "website": "https://appsflyer.com",
+    "codeSignature": "com.appsflyer",
+    "confidence": "medium",
+    "packagePatterns": ["appsflyer"],
+    "requiredPermissions": ["INTERNET", "ACCESS_NETWORK_STATE"]
+  },
+  {
+    "id": 9004,
+    "name": "Branch Attribution",
+    "vendor": "Branch Metrics",
+    "category": "Analytics",
+    "website": "https://branch.io",
+    "codeSignature": "io.branch.referral",
+    "confidence": "medium",
+    "packagePatterns": ["branch"],
+    "requiredPermissions": ["INTERNET"]
+  },
+  {
+    "id": 9005,
+    "name": "Unity Ads",
+    "vendor": "Unity Technologies",
+    "category": "Advertising",
+    "website": "https://unity.com",
+    "codeSignature": "com.unity3d.services.ads",
+    "confidence": "medium",
+    "packagePatterns": ["unity", "unity3d"],
+    "requiredPermissions": ["INTERNET"]
+  },
+  {
+    "id": 9006,
+    "name": "AppLovin MAX",
+    "vendor": "AppLovin Corporation",
+    "category": "Advertising",
+    "website": "https://applovin.com",
+    "codeSignature": "com.applovin",
+    "confidence": "medium",
+    "packagePatterns": ["applovin"],
+    "requiredPermissions": ["INTERNET"]
+  },
+  {
+    "id": 9007,
+    "name": "Adjust Tracker",
+    "vendor": "Adjust GmbH",
+    "category": "Analytics",
+    "website": "https://adjust.com",
+    "codeSignature": "com.adjust.sdk",
+    "confidence": "medium",
+    "packagePatterns": ["adjust"],
+    "requiredPermissions": ["INTERNET"]
+  },
+  {
+    "id": 9008,
+    "name": "ByteDance Pangle SDK",
+    "vendor": "ByteDance Ltd.",
+    "category": "Advertising",
+    "website": "https://pangleglobal.com",
+    "codeSignature": "com.bytedance.sdk.openadsdk",
+    "confidence": "medium",
+    "packagePatterns": ["bytedance", "pangle", "tiktok"],
+    "requiredPermissions": ["INTERNET"]
+  }
+]
+

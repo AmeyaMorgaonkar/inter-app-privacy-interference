@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { StyleSheet, Text, View, ViewStyle } from "react-native";
-import { colors, fontSizes, fonts, radii, spacing } from "../../theme/tokens";
+import { fontSizes, fonts, radii, spacing, useTheme } from "../../theme/tokens";
 
 export type BadgeVariant = "safe" | "moderate" | "high" | "neutral";
 
@@ -11,39 +11,43 @@ export interface BadgeProps {
   style?: ViewStyle;
 }
 
-const variantStyles: Record<
-  BadgeVariant,
-  { bg: string; text: string; border: string }
-> = {
-  safe: {
-    bg: colors.accentDim,
-    text: colors.accent,
-    border: colors.accentBorder,
-  },
-  moderate: {
-    bg: colors.warningDim,
-    text: colors.warning,
-    border: colors.warningBorder,
-  },
-  high: {
-    bg: colors.dangerDim,
-    text: colors.danger,
-    border: colors.dangerBorder,
-  },
-  neutral: {
-    bg: colors.surface2,
-    text: colors.foregroundMuted,
-    border: colors.border,
-  },
-};
-
 const BadgeComponent: React.FC<BadgeProps> = ({
   label,
   variant = "safe",
   useMono = false,
   style,
 }) => {
-  const currentVariant = variantStyles[variant];
+  const { colors } = useTheme();
+
+  const currentVariant = useMemo(() => {
+    switch (variant) {
+      case "safe":
+        return {
+          bg: colors.accentDim,
+          text: colors.accent,
+          border: colors.accentBorder,
+        };
+      case "moderate":
+        return {
+          bg: colors.warningDim,
+          text: colors.warning,
+          border: colors.warningBorder,
+        };
+      case "high":
+        return {
+          bg: colors.dangerDim,
+          text: colors.danger,
+          border: colors.dangerBorder,
+        };
+      case "neutral":
+      default:
+        return {
+          bg: colors.surface2,
+          text: colors.foregroundMuted,
+          border: colors.border,
+        };
+    }
+  }, [variant, colors]);
 
   return (
     <View

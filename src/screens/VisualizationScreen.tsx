@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  SafeAreaView,
   Share,
   StyleSheet,
   Text,
@@ -13,22 +12,32 @@ import { AppDetailModal } from "../components/AppDetailModal";
 import { GraphCanvas } from "../components/graph/GraphCanvas";
 import { ListFallback } from "../components/graph/ListFallback";
 import { SdkDetailPanel } from "../components/graph/SdkDetailPanel";
-import { SegmentedControl } from "../components/ui/SegmentedControl";
+import {
+  ScreenContainer,
+  ScreenHeader,
+  SegmentedControl,
+  useTabBarBottomPadding,
+} from "../components/ui";
 import { generateShareUrl } from "../engine/share";
 import { useInitializeAppData } from "../hooks/useAppData";
+import { useSafeAreaInsets } from "../hooks/useSafeAreaInsets";
 import { useAppStore } from "../store/useAppStore";
-import { colors, fontSizes, fonts, radii, spacing } from "../theme/tokens";
+import { fontSizes, fonts, layout, radii, spacing, useTheme } from "../theme/tokens";
 import { AppNode, SdkNode, SimulationState } from "../types/graph";
 
 export interface VisualizationScreenProps {
+  isVisible?: boolean;
   simulationState?: SimulationState;
   onResetSimulation?: () => void;
 }
 
 export const VisualizationScreen: React.FC<VisualizationScreenProps> = ({
-  simulationState,
-  onResetSimulation,
+  isVisible = true,
 }) => {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = useTabBarBottomPadding();
+
   const [viewMode, setViewMode] = useState<"graph" | "list">("graph");
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [activeAppModal, setActiveAppModal] = useState<AppNode | null>(null);
@@ -37,17 +46,7 @@ export const VisualizationScreen: React.FC<VisualizationScreenProps> = ({
 
   const graph = useAppStore((s) => s.graph);
   const summary = useAppStore((s) => s.riskSummary);
-  const storeSimState = useAppStore((s) => s.simulationState);
-  const storeResetSim = useAppStore((s) => s.resetSimulation);
   const { isLoading } = useInitializeAppData();
-
-  const effectiveSimState = simulationState ?? storeSimState;
-  const effectiveResetSim = onResetSimulation ?? storeResetSim;
-
-  const hasActiveSimulation = Boolean(
-    effectiveSimState?.simulatedInstalled?.length ||
-    effectiveSimState?.simulatedUninstalledPackageNames?.length
-  );
 
   const onSelectAppNode = (app: AppNode) => {
     setSelectedNodeId(app.id);
@@ -82,47 +81,58 @@ export const VisualizationScreen: React.FC<VisualizationScreenProps> = ({
 
   if (isLoading && !graph) {
     return (
-      <SafeAreaView style={styles.container}>
+      <ScreenContainer isActive={isVisible}>
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={colors.accent} />
-          <Text style={styles.loadingText}>Building bipartite correlation graph...</Text>
+          <Text style={[styles.loadingText, { color: colors.foregroundMuted }]}>
+            Building bipartite correlation graph...
+          </Text>
         </View>
-      </SafeAreaView>
+      </ScreenContainer>
     );
   }
 
   if (!graph) return null;
 
+  const legendBottom = layout.tabBarHeight + insets.bottom + spacing.sm;
+
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <View>
-            <Text style={styles.screenTitle}>Correlation Graph</Text>
-            <Text style={styles.screenSubtitle}>Bipartite App ↔ Tracker Network</Text>
-          </View>
-
-          <TouchableOpacity style={styles.shareButton} onPress={onShareGraph}>
-            <Text style={styles.shareButtonText}>Share</Text>
-          </TouchableOpacity>
-        </View>
-
-        {hasActiveSimulation && (
-          <View style={styles.simulationBanner}>
-            <Text style={styles.simulationText}>
-              Simulation Active: Hypothetical app changes applied
-            </Text>
-            {effectiveResetSim && (
-              <TouchableOpacity onPress={effectiveResetSim}>
-                <Text style={styles.resetButtonText}>Reset</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
+    <ScreenContainer isActive={isVisible} noHorizontalPadding>
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <ScreenHeader
+          title="Correlation Graph"
+          subtitle="Bipartite App ↔ Tracker Network"
+          rightElement={
+            <TouchableOpacity
+              style={[
+                styles.shareButton,
+                {
+                  backgroundColor: colors.surface2,
+                  borderColor: colors.borderStrong,
+                },
+              ]}
+              onPress={onShareGraph}
+            >
+              <Text style={[styles.shareButtonText, { color: colors.accent }]}>
+                Share
+              </Text>
+            </TouchableOpacity>
+          }
+        />
 
         {shareSuccessBanner && (
-          <View style={styles.shareNoticeBanner}>
-            <Text style={styles.shareNoticeText}>{shareSuccessBanner}</Text>
+          <View
+            style={[
+              styles.shareNoticeBanner,
+              {
+                backgroundColor: colors.surface2,
+                borderColor: colors.accent,
+              },
+            ]}
+          >
+            <Text style={[styles.shareNoticeText, { color: colors.foreground }]}>
+              {shareSuccessBanner}
+            </Text>
           </View>
         )}
 
@@ -149,39 +159,82 @@ export const VisualizationScreen: React.FC<VisualizationScreenProps> = ({
             onClearSelection={() => setSelectedNodeId(null)}
           />
 
-          <View style={styles.floatingStatsBar}>
+          <View
+            style={[
+              styles.floatingStatsBar,
+              {
+                backgroundColor: colors.surfaceBackdrop,
+                borderColor: colors.border,
+              },
+            ]}
+          >
             <View style={styles.statPill}>
-              <Text style={styles.statLabel}>Apps:</Text>
-              <Text style={styles.statVal}>{graph.appNodes.length}</Text>
+              <Text style={[styles.statLabel, { color: colors.foregroundSubtle }]}>
+                Apps:
+              </Text>
+              <Text style={[styles.statVal, { color: colors.foreground }]}>
+                {graph.appNodes.length}
+              </Text>
             </View>
             <View style={styles.statPill}>
-              <Text style={styles.statLabel}>Trackers:</Text>
-              <Text style={styles.statVal}>{graph.sdkNodes.length}</Text>
+              <Text style={[styles.statLabel, { color: colors.foregroundSubtle }]}>
+                Trackers:
+              </Text>
+              <Text style={[styles.statVal, { color: colors.foreground }]}>
+                {graph.sdkNodes.length}
+              </Text>
             </View>
             <View style={styles.statPill}>
-              <Text style={styles.statLabel}>Cross-App Hubs:</Text>
+              <Text style={[styles.statLabel, { color: colors.foregroundSubtle }]}>
+                Cross-App Hubs:
+              </Text>
               <Text style={[styles.statVal, { color: colors.warning }]}>
                 {summary?.sharedSdkCount ?? 0}
               </Text>
             </View>
           </View>
 
-          <View style={styles.legendContainer}>
+          <View
+            style={[
+              styles.legendContainer,
+              {
+                bottom: legendBottom,
+                backgroundColor: colors.surfaceBackdrop,
+                borderColor: colors.border,
+              },
+            ]}
+          >
             <View style={styles.legendItem}>
               <View style={[styles.legendDot, { borderColor: colors.accent }]} />
-              <Text style={styles.legendText}>Low Risk</Text>
+              <Text style={[styles.legendText, { color: colors.foregroundMuted }]}>
+                Low Risk
+              </Text>
             </View>
             <View style={styles.legendItem}>
               <View style={[styles.legendDot, { borderColor: colors.warning }]} />
-              <Text style={styles.legendText}>Moderate</Text>
+              <Text style={[styles.legendText, { color: colors.foregroundMuted }]}>
+                Moderate
+              </Text>
             </View>
             <View style={styles.legendItem}>
               <View style={[styles.legendDot, { borderColor: colors.danger }]} />
-              <Text style={styles.legendText}>High Risk</Text>
+              <Text style={[styles.legendText, { color: colors.foregroundMuted }]}>
+                High Risk
+              </Text>
             </View>
             <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { borderColor: colors.borderStrong, backgroundColor: colors.surface2 }]} />
-              <Text style={styles.legendText}>SDK</Text>
+              <View
+                style={[
+                  styles.legendDot,
+                  {
+                    borderColor: colors.borderStrong,
+                    backgroundColor: colors.surface2,
+                  },
+                ]}
+              />
+              <Text style={[styles.legendText, { color: colors.foregroundMuted }]}>
+                SDK
+              </Text>
             </View>
           </View>
         </View>
@@ -189,12 +242,13 @@ export const VisualizationScreen: React.FC<VisualizationScreenProps> = ({
         <ListFallback
           graph={graph}
           onSelectSdk={onSelectSdkNode}
+          bottomPadding={bottomPadding}
         />
       )}
 
       {activeAppModal && (
         <AppDetailModal
-          visible={!!activeAppModal}
+          visible={Boolean(activeAppModal)}
           app={activeAppModal}
           graph={graph}
           onClose={() => setActiveAppModal(null)}
@@ -203,7 +257,7 @@ export const VisualizationScreen: React.FC<VisualizationScreenProps> = ({
 
       {activeSdkModal && (
         <SdkDetailPanel
-          visible={!!activeSdkModal}
+          visible={Boolean(activeSdkModal)}
           sdk={activeSdkModal}
           graph={graph}
           onClose={() => setActiveSdkModal(null)}
@@ -213,78 +267,28 @@ export const VisualizationScreen: React.FC<VisualizationScreenProps> = ({
           }}
         />
       )}
-    </SafeAreaView>
+    </ScreenContainer>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
   header: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.screenHorizontal,
     paddingBottom: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     gap: spacing.sm,
   },
-  titleRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  screenTitle: {
-    fontFamily: fonts.sansBold,
-    fontSize: fontSizes.lg,
-    color: colors.foreground,
-  },
-  screenSubtitle: {
-    fontFamily: fonts.mono,
-    fontSize: fontSizes.xs,
-    color: colors.foregroundSubtle,
-    marginTop: 2,
-  },
   shareButton: {
-    backgroundColor: colors.surface2,
-    borderColor: colors.borderStrong,
     borderWidth: 1,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    paddingVertical: spacing.xs + 2,
     borderRadius: radii.control,
   },
   shareButtonText: {
     fontFamily: fonts.monoMedium,
     fontSize: fontSizes.xs,
-    color: colors.accent,
-  },
-  simulationBanner: {
-    backgroundColor: colors.accentDim,
-    borderColor: colors.accentBorder,
-    borderWidth: 1,
-    borderRadius: radii.control,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  simulationText: {
-    fontFamily: fonts.sans,
-    fontSize: fontSizes.xs,
-    color: colors.accent,
-    flex: 1,
-  },
-  resetButtonText: {
-    fontFamily: fonts.monoBold,
-    fontSize: fontSizes.xs,
-    color: colors.accent,
-    marginLeft: spacing.sm,
   },
   shareNoticeBanner: {
-    backgroundColor: colors.surface2,
-    borderColor: colors.accent,
     borderWidth: 1,
     borderRadius: radii.control,
     paddingHorizontal: spacing.md,
@@ -293,7 +297,6 @@ const styles = StyleSheet.create({
   shareNoticeText: {
     fontFamily: fonts.sans,
     fontSize: fontSizes.xs,
-    color: colors.foreground,
   },
   segmentedRow: {
     marginTop: 2,
@@ -308,12 +311,10 @@ const styles = StyleSheet.create({
   floatingStatsBar: {
     position: "absolute",
     top: spacing.sm,
-    left: spacing.lg,
-    right: spacing.lg,
+    left: spacing.screenHorizontal,
+    right: spacing.screenHorizontal,
     flexDirection: "row",
     justifyContent: "space-between",
-    backgroundColor: "rgba(10, 10, 10, 0.85)",
-    borderColor: colors.border,
     borderWidth: 1,
     borderRadius: radii.control,
     paddingHorizontal: spacing.md,
@@ -326,24 +327,19 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontFamily: fonts.sans,
-    fontSize: 10,
-    color: colors.foregroundSubtle,
+    fontSize: fontSizes.micro,
   },
   statVal: {
     fontFamily: fonts.monoBold,
     fontSize: fontSizes.xs,
-    color: colors.foreground,
   },
   legendContainer: {
     position: "absolute",
-    bottom: spacing.md,
-    left: spacing.lg,
-    right: spacing.lg,
+    left: spacing.screenHorizontal,
+    right: spacing.screenHorizontal,
     flexDirection: "row",
     justifyContent: "center",
     gap: spacing.md,
-    backgroundColor: "rgba(10, 10, 10, 0.85)",
-    borderColor: colors.border,
     borderWidth: 1,
     borderRadius: radii.control,
     paddingHorizontal: spacing.md,
@@ -362,8 +358,7 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontFamily: fonts.sans,
-    fontSize: 10,
-    color: colors.foregroundMuted,
+    fontSize: fontSizes.micro,
   },
   centerContainer: {
     flex: 1,
@@ -374,6 +369,5 @@ const styles = StyleSheet.create({
   loadingText: {
     fontFamily: fonts.mono,
     fontSize: fontSizes.sm,
-    color: colors.foregroundMuted,
   },
 });

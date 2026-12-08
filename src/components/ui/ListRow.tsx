@@ -8,7 +8,7 @@ import {
   View,
   ViewStyle,
 } from "react-native";
-import { colors, fontSizes, fonts, radii, spacing } from "../../theme/tokens";
+import { fontSizes, fonts, radii, spacing, useTheme } from "../../theme/tokens";
 
 export interface ListRowAction {
   label: string;
@@ -40,6 +40,7 @@ const ListRowComponent: React.FC<ListRowProps> = ({
   standaloneCard = false,
   style,
 }) => {
+  const { colors, shadows } = useTheme();
   const pan = useRef(new Animated.Value(0)).current;
   const actionsWidth = (rightActions?.length || 0) * 72;
 
@@ -118,20 +119,30 @@ const ListRowComponent: React.FC<ListRowProps> = ({
           activeOpacity={0.7}
           style={[
             styles.container,
-            standaloneCard && styles.standalone,
+            {
+              backgroundColor: standaloneCard ? colors.surface1 : "transparent",
+            },
+            standaloneCard && [
+              styles.standalone,
+              {
+                borderColor: colors.border,
+                ...shadows.card,
+              },
+            ],
             style,
           ]}
         >
           {leftIcon && <View style={styles.leftContainer}>{leftIcon}</View>}
 
           <View style={styles.contentContainer}>
-            <Text style={styles.title} numberOfLines={1}>
+            <Text style={[styles.title, { color: colors.foreground }]} numberOfLines={1}>
               {title}
             </Text>
             {subtitle && (
               <Text
                 style={[
                   styles.subtitle,
+                  { color: colors.foregroundSubtle },
                   useMonoSubtitle ? styles.monoSubtitle : styles.sansSubtitle,
                 ]}
                 numberOfLines={1}
@@ -162,12 +173,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.surface1,
   },
   standalone: {
     borderRadius: radii.card,
     borderWidth: 1,
-    borderColor: colors.border,
     marginVertical: spacing.xs / 2,
   },
   leftContainer: {
@@ -182,11 +191,9 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: fonts.sansSemiBold,
     fontSize: fontSizes.base,
-    color: colors.foreground,
   },
   subtitle: {
     fontSize: fontSizes.xs,
-    color: colors.foregroundSubtle,
     marginTop: spacing.xs / 2,
   },
   sansSubtitle: {

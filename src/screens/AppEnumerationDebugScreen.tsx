@@ -2,10 +2,8 @@ import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   Modal,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,10 +11,20 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Badge, CardGroup, ListRow, SegmentedControl } from "../components/ui";
+import { AppIcon } from "../components/common/AppIcon";
+import {
+  Badge,
+  Card,
+  CardGroup,
+  ListRow,
+  ScreenContainer,
+  ScreenHeader,
+  SegmentedControl,
+  useTabBarBottomPadding,
+} from "../components/ui";
 import { useInitializeAppData } from "../hooks/useAppData";
 import { useAppStore } from "../store/useAppStore";
-import { colors, fontSizes, fonts, radii, spacing } from "../theme/tokens";
+import { fontSizes, fonts, radii, spacing, useTheme } from "../theme/tokens";
 import { MergedAppRecord } from "../types/merge";
 
 interface AppItemRowProps {
@@ -25,6 +33,7 @@ interface AppItemRowProps {
 }
 
 const AppItemRow = React.memo<AppItemRowProps>(({ item, onSelect }) => {
+  const { colors } = useTheme();
   const isExodus = item.source === "exodus";
   const grantedCount = useMemo(
     () => item.permissions.filter((p) => p.granted).length,
@@ -38,15 +47,12 @@ const AppItemRow = React.memo<AppItemRowProps>(({ item, onSelect }) => {
         subtitle={item.packageName}
         useMonoSubtitle
         leftIcon={
-          item.icon ? (
-            <Image source={{ uri: item.icon }} style={styles.appIcon} />
-          ) : (
-            <View style={styles.appIconPlaceholder}>
-              <Text style={styles.appIconText}>
-                {item.displayName.charAt(0).toUpperCase()}
-              </Text>
-            </View>
-          )
+          <AppIcon
+            packageName={item.packageName}
+            displayName={item.displayName}
+            iconUri={item.icon}
+            size={36}
+          />
         }
         rightElement={
           <View style={styles.badgeRow}>
@@ -60,9 +66,16 @@ const AppItemRow = React.memo<AppItemRowProps>(({ item, onSelect }) => {
         onPress={() => onSelect(item)}
       />
 
-      <View style={styles.appCardDetails}>
+      <View
+        style={[
+          styles.appCardDetails,
+          { borderTopColor: colors.border },
+        ]}
+      >
         <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Trackers:</Text>
+          <Text style={[styles.detailLabel, { color: colors.foregroundSubtle }]}>
+            Trackers:
+          </Text>
           <TouchableOpacity
             onPress={() => onSelect(item)}
             style={styles.clickableValue}
@@ -70,7 +83,7 @@ const AppItemRow = React.memo<AppItemRowProps>(({ item, onSelect }) => {
             <Text
               style={[
                 styles.trackerBadgeText,
-                item.trackerCount > 0 && { color: colors.warning },
+                { color: item.trackerCount > 0 ? colors.warning : colors.foregroundMuted },
               ]}
             >
               {item.trackerCount} detected ›
@@ -79,20 +92,22 @@ const AppItemRow = React.memo<AppItemRowProps>(({ item, onSelect }) => {
         </View>
 
         <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Permissions:</Text>
+          <Text style={[styles.detailLabel, { color: colors.foregroundSubtle }]}>
+            Permissions:
+          </Text>
           <TouchableOpacity
             onPress={() => onSelect(item)}
             style={styles.clickableValue}
           >
-            <Text style={styles.detailValue}>
+            <Text style={[styles.detailValue, { color: colors.foregroundMuted }]}>
               {grantedCount} granted / {item.permissions.length} total ›
             </Text>
           </TouchableOpacity>
         </View>
 
         {!isExodus && (
-          <Text style={styles.fallbackNotice}>
-            No Exodus catalog entry. Flagged for Milestone 12 fallback inference.
+          <Text style={[styles.fallbackNotice, { color: colors.warning }]}>
+            No Exodus catalog entry. Flagged for fallback inference.
           </Text>
         )}
       </View>
@@ -100,7 +115,18 @@ const AppItemRow = React.memo<AppItemRowProps>(({ item, onSelect }) => {
   );
 });
 
-export const AppEnumerationDebugScreen: React.FC = () => {
+export interface AppEnumerationDebugScreenProps {
+  isVisible?: boolean;
+  onNavigateBack?: () => void;
+}
+
+export const AppEnumerationDebugScreen: React.FC<AppEnumerationDebugScreenProps> = ({
+  isVisible = true,
+  onNavigateBack,
+}) => {
+  const { colors } = useTheme();
+  const bottomPadding = useTabBarBottomPadding();
+
   const apps = useAppStore((s) => s.apps);
   const metadata = useAppStore((s) => s.metadata);
   const { isLoading: loading, isRefetching: refreshing, refresh } = useInitializeAppData();
@@ -159,67 +185,124 @@ export const AppEnumerationDebugScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <View style={styles.headerTitleRow}>
-          <View>
-            <Text style={styles.title}>Local Data Merge & Cache</Text>
-            <Text style={styles.subtitle}>
+    <ScreenContainer isActive={isVisible}>
+      <View style={[styles.headerWrap, { borderBottomColor: colors.border }]}>
+        <ScreenHeader
+          title="All Applications"
+          subtitle={
+            <Text style={[styles.subtitle, { color: colors.foregroundSubtle }]}>
               Last Scanned:{" "}
-              <Text style={styles.monoAccent}>
+              <Text style={{ color: colors.accent }}>
                 {formatTimestamp(metadata?.lastScannedAt ?? null)}
               </Text>
             </Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.refreshButton}
-            onPress={onRefresh}
-            disabled={refreshing || loading}
-          >
-            {refreshing ? (
-              <ActivityIndicator size="small" color={colors.accent} />
-            ) : (
-              <Text style={styles.refreshButtonText}>Refresh</Text>
-            )}
-          </TouchableOpacity>
-        </View>
+          }
+          onBack={onNavigateBack}
+          backAccessibilityLabel="Back to Home"
+          rightElement={
+            <TouchableOpacity
+              style={[
+                styles.refreshButton,
+                {
+                  backgroundColor: colors.surface2,
+                  borderColor: colors.borderStrong,
+                },
+              ]}
+              onPress={onRefresh}
+              disabled={refreshing || loading}
+              accessibilityRole="button"
+              accessibilityLabel="Refresh application list"
+            >
+              {refreshing ? (
+                <ActivityIndicator size="small" color={colors.accent} />
+              ) : (
+                <Text style={[styles.refreshButtonText, { color: colors.accent }]}>
+                  Refresh
+                </Text>
+              )}
+            </TouchableOpacity>
+          }
+        />
       </View>
 
       {errorMsg && (
-        <View style={styles.errorBanner}>
-          <Text style={styles.errorText}>{errorMsg}</Text>
+        <View
+          style={[
+            styles.errorBanner,
+            {
+              backgroundColor: colors.warningDim,
+              borderColor: colors.warningBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.errorText, { color: colors.warning }]}>{errorMsg}</Text>
         </View>
       )}
 
       <View style={styles.statsRow}>
-        <View style={styles.statCard}>
-          <Text style={styles.statNumber}>{stats.total}</Text>
-          <Text style={styles.statLabel}>Total Apps</Text>
-        </View>
-        <View style={styles.statCard}>
+        <Card
+          style={styles.statCardItem}
+          contentStyle={styles.statCardContent}
+          borderRadius={radii.iconContainer}
+        >
+          <Text style={[styles.statNumber, { color: colors.foreground }]}>
+            {stats.total}
+          </Text>
+          <Text style={[styles.statLabel, { color: colors.foregroundSubtle }]}>
+            Total Apps
+          </Text>
+        </Card>
+
+        <Card
+          style={styles.statCardItem}
+          contentStyle={styles.statCardContent}
+          borderRadius={radii.iconContainer}
+        >
           <Text style={[styles.statNumber, { color: colors.accent }]}>
             {stats.exodusCovered}
           </Text>
-          <Text style={styles.statLabel}>Exodus Match</Text>
-        </View>
-        <View style={styles.statCard}>
+          <Text style={[styles.statLabel, { color: colors.foregroundSubtle }]}>
+            Exodus Match
+          </Text>
+        </Card>
+
+        <Card
+          style={styles.statCardItem}
+          contentStyle={styles.statCardContent}
+          borderRadius={radii.iconContainer}
+        >
           <Text style={[styles.statNumber, { color: colors.warning }]}>
             {stats.deviceOnly}
           </Text>
-          <Text style={styles.statLabel}>Device Only</Text>
-        </View>
-        <View style={styles.statCard}>
+          <Text style={[styles.statLabel, { color: colors.foregroundSubtle }]}>
+            Device Only
+          </Text>
+        </Card>
+
+        <Card
+          style={styles.statCardItem}
+          contentStyle={styles.statCardContent}
+          borderRadius={radii.iconContainer}
+        >
           <Text style={[styles.statNumber, { color: colors.accent }]}>
             {stats.totalTrackers}
           </Text>
-          <Text style={styles.statLabel}>Trackers</Text>
-        </View>
+          <Text style={[styles.statLabel, { color: colors.foregroundSubtle }]}>
+            Trackers
+          </Text>
+        </Card>
       </View>
 
       <View style={styles.controlsSection}>
         <TextInput
-          style={styles.searchInput}
+          style={[
+            styles.searchInput,
+            {
+              backgroundColor: colors.surface1,
+              borderColor: colors.border,
+              color: colors.foreground,
+            },
+          ]}
           placeholder="Filter by app or package name..."
           placeholderTextColor={colors.foregroundSubtle}
           value={searchQuery}
@@ -230,9 +313,9 @@ export const AppEnumerationDebugScreen: React.FC = () => {
         <SegmentedControl
           options={[
             { label: "All", value: "all" },
+            { label: "User Apps", value: "user" },
             { label: "Exodus", value: "exodus" },
             { label: "Device Only", value: "device" },
-            { label: "User Apps", value: "user" },
           ]}
           selectedValue={filterTab}
           onValueChange={setFilterTab}
@@ -242,17 +325,22 @@ export const AppEnumerationDebugScreen: React.FC = () => {
       {loading ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={colors.accent} />
-          <Text style={styles.loadingText}>Syncing Exodus and reading local cache...</Text>
+          <Text style={[styles.loadingText, { color: colors.foregroundMuted }]}>
+            Syncing Exodus and reading local cache...
+          </Text>
         </View>
       ) : (
         <FlatList
           data={filteredApps}
           keyExtractor={(item) => item.packageName}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: bottomPadding },
+          ]}
           initialNumToRender={10}
           maxToRenderPerBatch={10}
           windowSize={5}
-          removeClippedSubviews={true}
+          removeClippedSubviews
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -262,7 +350,9 @@ export const AppEnumerationDebugScreen: React.FC = () => {
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>No packages match filter criteria.</Text>
+              <Text style={[styles.emptyText, { color: colors.foregroundMuted }]}>
+                No packages match filter criteria.
+              </Text>
             </View>
           }
           renderItem={({ item }) => (
@@ -275,25 +365,34 @@ export const AppEnumerationDebugScreen: React.FC = () => {
         <Modal
           animationType="slide"
           transparent
-          visible={!!selectedApp}
+          visible={Boolean(selectedApp)}
           onRequestClose={() => setSelectedApp(null)}
         >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
+          <View style={[styles.modalOverlay, { backgroundColor: colors.overlayBackdrop }]}>
+            <View
+              style={[
+                styles.modalContent,
+                {
+                  backgroundColor: colors.surface1,
+                  borderColor: colors.borderStrong,
+                },
+              ]}
+            >
+              <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
                 <View style={styles.modalHeaderTitleRow}>
-                  {selectedApp.icon ? (
-                    <Image source={{ uri: selectedApp.icon }} style={styles.appIconModal} />
-                  ) : (
-                    <View style={styles.appIconPlaceholder}>
-                      <Text style={styles.appIconText}>
-                        {selectedApp.displayName.charAt(0).toUpperCase()}
-                      </Text>
-                    </View>
-                  )}
+                  <AppIcon
+                    packageName={selectedApp.packageName}
+                    displayName={selectedApp.displayName}
+                    iconUri={selectedApp.icon}
+                    size={48}
+                  />
                   <View style={styles.modalHeaderMeta}>
-                    <Text style={styles.modalTitle}>{selectedApp.displayName}</Text>
-                    <Text style={styles.modalSubtitle}>{selectedApp.packageName}</Text>
+                    <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                      {selectedApp.displayName}
+                    </Text>
+                    <Text style={[styles.modalSubtitle, { color: colors.foregroundSubtle }]}>
+                      {selectedApp.packageName}
+                    </Text>
                   </View>
                 </View>
 
@@ -301,28 +400,37 @@ export const AppEnumerationDebugScreen: React.FC = () => {
                   onPress={() => setSelectedApp(null)}
                   style={styles.closeButton}
                 >
-                  <Text style={styles.closeButtonText}>✕</Text>
+                  <Text style={[styles.closeButtonText, { color: colors.foregroundMuted }]}>
+                    ✕
+                  </Text>
                 </TouchableOpacity>
               </View>
 
               <ScrollView style={styles.modalScrollView}>
                 <View style={styles.modalSection}>
-                  <Text style={styles.modalSectionTitle}>
+                  <Text style={[styles.modalSectionTitle, { color: colors.foregroundMuted }]}>
                     Detected Trackers ({selectedApp.trackers.length})
                   </Text>
                   {selectedApp.trackers.length === 0 ? (
-                    <Text style={styles.emptySectionText}>
+                    <Text style={[styles.emptySectionText, { color: colors.foregroundSubtle }]}>
                       {selectedApp.source === "exodus"
                         ? "No third-party trackers detected in Exodus report."
                         : "App not indexed in Exodus database (flagged for fallback inference)."}
                     </Text>
                   ) : (
                     selectedApp.trackers.map((t) => (
-                      <View key={t.id} style={styles.trackerRow}>
+                      <View
+                        key={t.id}
+                        style={[styles.trackerRow, { borderBottomColor: colors.border }]}
+                      >
                         <View style={styles.trackerInfo}>
-                          <Text style={styles.trackerName}>{t.name}</Text>
+                          <Text style={[styles.trackerName, { color: colors.foreground }]}>
+                            {t.name}
+                          </Text>
                           {t.category && (
-                            <Text style={styles.trackerCategory}>{t.category}</Text>
+                            <Text style={[styles.trackerCategory, { color: colors.foregroundSubtle }]}>
+                              {t.category}
+                            </Text>
                           )}
                         </View>
                         <Badge label={`ID: ${t.id}`} variant="neutral" useMono />
@@ -332,19 +440,28 @@ export const AppEnumerationDebugScreen: React.FC = () => {
                 </View>
 
                 <View style={styles.modalSection}>
-                  <Text style={styles.modalSectionTitle}>
+                  <Text style={[styles.modalSectionTitle, { color: colors.foregroundMuted }]}>
                     Declared Permissions ({selectedApp.permissions.length})
                   </Text>
                   {selectedApp.permissions.length === 0 ? (
-                    <Text style={styles.emptySectionText}>No permissions requested.</Text>
+                    <Text style={[styles.emptySectionText, { color: colors.foregroundSubtle }]}>
+                      No permissions requested.
+                    </Text>
                   ) : (
                     selectedApp.permissions.map((perm, index) => {
                       const shortName = perm.name.replace("android.permission.", "");
                       return (
-                        <View key={index} style={styles.permRow}>
+                        <View
+                          key={index}
+                          style={[styles.permRow, { borderBottomColor: colors.border }]}
+                        >
                           <View style={styles.permInfo}>
-                            <Text style={styles.permName}>{shortName}</Text>
-                            <Text style={styles.permFullName}>{perm.name}</Text>
+                            <Text style={[styles.permName, { color: colors.foreground }]}>
+                              {shortName}
+                            </Text>
+                            <Text style={[styles.permFullName, { color: colors.foregroundSubtle }]}>
+                              {perm.name}
+                            </Text>
                           </View>
                           <Badge
                             label={perm.granted ? "GRANTED" : "DENIED"}
@@ -361,47 +478,24 @@ export const AppEnumerationDebugScreen: React.FC = () => {
           </View>
         </Modal>
       )}
-    </SafeAreaView>
+    </ScreenContainer>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
+  headerWrap: {
     paddingBottom: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  headerTitleRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  title: {
-    fontFamily: fonts.sansBold,
-    fontSize: fontSizes.lg,
-    color: colors.foreground,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   subtitle: {
     fontFamily: fonts.mono,
     fontSize: fontSizes.xs,
-    color: colors.foregroundSubtle,
-    marginTop: spacing.xs,
-  },
-  monoAccent: {
-    color: colors.accent,
+    marginTop: 2,
   },
   refreshButton: {
-    backgroundColor: colors.surface2,
-    borderColor: colors.borderStrong,
     borderWidth: 1,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    paddingVertical: spacing.xs + 2,
     borderRadius: radii.control,
     justifyContent: "center",
     alignItems: "center",
@@ -409,66 +503,52 @@ const styles = StyleSheet.create({
   refreshButtonText: {
     fontFamily: fonts.monoMedium,
     fontSize: fontSizes.xs,
-    color: colors.accent,
   },
   errorBanner: {
-    backgroundColor: colors.warningDim,
-    borderColor: colors.warningBorder,
     borderWidth: 1,
     padding: spacing.sm,
-    marginHorizontal: spacing.lg,
     marginTop: spacing.sm,
     borderRadius: radii.control,
   },
   errorText: {
     fontFamily: fonts.sans,
     fontSize: fontSizes.xs,
-    color: colors.warning,
   },
   statsRow: {
     flexDirection: "row",
-    paddingHorizontal: spacing.lg,
     marginTop: spacing.md,
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
-  statCard: {
+  statCardItem: {
     flex: 1,
-    backgroundColor: colors.surface1,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: radii.control,
+  },
+  statCardContent: {
     paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs,
     alignItems: "center",
   },
   statNumber: {
     fontFamily: fonts.monoBold,
     fontSize: fontSizes.base,
-    color: colors.foreground,
   },
   statLabel: {
     fontFamily: fonts.sansMedium,
-    fontSize: 10,
-    color: colors.foregroundSubtle,
+    fontSize: fontSizes.micro,
     marginTop: 2,
   },
   controlsSection: {
-    paddingHorizontal: spacing.lg,
     marginTop: spacing.md,
     gap: spacing.sm,
   },
   searchInput: {
-    backgroundColor: colors.surface1,
-    borderColor: colors.border,
     borderWidth: 1,
     borderRadius: radii.control,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    color: colors.foreground,
     fontFamily: fonts.sans,
     fontSize: fontSizes.sm,
   },
   listContent: {
-    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     gap: spacing.md,
   },
@@ -480,7 +560,6 @@ const styles = StyleSheet.create({
   loadingText: {
     fontFamily: fonts.mono,
     fontSize: fontSizes.sm,
-    color: colors.foregroundMuted,
     marginTop: spacing.md,
   },
   emptyContainer: {
@@ -490,35 +569,9 @@ const styles = StyleSheet.create({
   emptyText: {
     fontFamily: fonts.sans,
     fontSize: fontSizes.sm,
-    color: colors.foregroundMuted,
   },
   appCardGroup: {
     marginBottom: spacing.xs,
-  },
-  appIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.avatar,
-  },
-  appIconModal: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.avatar,
-  },
-  appIconPlaceholder: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.avatar,
-    backgroundColor: colors.surface2,
-    borderColor: colors.borderStrong,
-    borderWidth: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  appIconText: {
-    fontFamily: fonts.monoBold,
-    fontSize: fontSizes.md,
-    color: colors.accent,
   },
   badgeRow: {
     flexDirection: "row",
@@ -528,9 +581,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.md,
     paddingTop: spacing.xs,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     gap: spacing.xs,
   },
   detailRow: {
@@ -541,7 +592,6 @@ const styles = StyleSheet.create({
   detailLabel: {
     fontFamily: fonts.sans,
     fontSize: fontSizes.xs,
-    color: colors.foregroundSubtle,
   },
   clickableValue: {
     paddingVertical: 2,
@@ -549,31 +599,25 @@ const styles = StyleSheet.create({
   detailValue: {
     fontFamily: fonts.mono,
     fontSize: fontSizes.xs,
-    color: colors.foregroundMuted,
   },
   trackerBadgeText: {
     fontFamily: fonts.monoBold,
     fontSize: fontSizes.xs,
-    color: colors.foregroundMuted,
   },
   fallbackNotice: {
     fontFamily: fonts.sans,
-    fontSize: 11,
-    color: colors.warning,
+    fontSize: fontSizes.caption,
     marginTop: spacing.xs,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.8)",
     justifyContent: "flex-end",
   },
   modalContent: {
-    backgroundColor: colors.surface1,
     borderTopLeftRadius: radii.card,
     borderTopRightRadius: radii.card,
     maxHeight: "85%",
     padding: spacing.lg,
-    borderColor: colors.borderStrong,
     borderWidth: 1,
   },
   modalHeader: {
@@ -582,7 +626,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingBottom: spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
   },
   modalHeaderTitleRow: {
     flexDirection: "row",
@@ -596,12 +639,10 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontFamily: fonts.sansBold,
     fontSize: fontSizes.base,
-    color: colors.foreground,
   },
   modalSubtitle: {
     fontFamily: fonts.mono,
     fontSize: fontSizes.xs,
-    color: colors.foregroundSubtle,
   },
   closeButton: {
     padding: spacing.xs,
@@ -609,7 +650,6 @@ const styles = StyleSheet.create({
   closeButtonText: {
     fontFamily: fonts.sansBold,
     fontSize: fontSizes.lg,
-    color: colors.foregroundMuted,
   },
   modalScrollView: {
     maxHeight: 460,
@@ -620,13 +660,11 @@ const styles = StyleSheet.create({
   modalSectionTitle: {
     fontFamily: fonts.sansSemiBold,
     fontSize: fontSizes.sm,
-    color: colors.foregroundMuted,
     marginBottom: spacing.sm,
   },
   emptySectionText: {
     fontFamily: fonts.sans,
     fontSize: fontSizes.xs,
-    color: colors.foregroundSubtle,
     paddingVertical: spacing.xs,
   },
   trackerRow: {
@@ -635,7 +673,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: spacing.xs,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
   },
   trackerInfo: {
     flex: 1,
@@ -644,12 +681,10 @@ const styles = StyleSheet.create({
   trackerName: {
     fontFamily: fonts.sansMedium,
     fontSize: fontSizes.sm,
-    color: colors.foreground,
   },
   trackerCategory: {
     fontFamily: fonts.mono,
-    fontSize: 10,
-    color: colors.foregroundSubtle,
+    fontSize: fontSizes.micro,
     marginTop: 2,
   },
   permRow: {
@@ -658,7 +693,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: spacing.xs,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
   },
   permInfo: {
     flex: 1,
@@ -667,12 +701,10 @@ const styles = StyleSheet.create({
   permName: {
     fontFamily: fonts.sansMedium,
     fontSize: fontSizes.sm,
-    color: colors.foreground,
   },
   permFullName: {
     fontFamily: fonts.mono,
-    fontSize: 10,
-    color: colors.foregroundSubtle,
+    fontSize: fontSizes.micro,
     marginTop: 2,
   },
 });

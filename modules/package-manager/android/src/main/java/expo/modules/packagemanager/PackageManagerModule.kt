@@ -40,8 +40,9 @@ class PackageManagerModule : Module() {
         }
 
         AsyncFunction("getInstalledApps") { forceRefresh: Boolean? ->
-            if (forceRefresh != true && cachedApps != null) {
-                return@AsyncFunction cachedApps!!
+            val cached = cachedApps
+            if (forceRefresh != true && cached != null) {
+                return@AsyncFunction cached
             }
 
             val context = appContext.reactContext ?: return@AsyncFunction emptyList<Map<String, Any?>>()
@@ -80,6 +81,23 @@ class PackageManagerModule : Module() {
                     iconCache[packageName] = iconBase64
                 }
                 iconBase64
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+        AsyncFunction("getAppInfo") { packageName: String ->
+            val context = appContext.reactContext ?: return@AsyncFunction null
+            val pm = context.packageManager
+
+            try {
+                val pkg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+                }
+                parsePackageInfo(pm, pkg)
             } catch (e: Exception) {
                 null
             }
@@ -124,14 +142,17 @@ class PackageManagerModule : Module() {
                 val action = intent?.action ?: return
                 val packageName = intent.data?.schemeSpecificPart ?: return
                 val pm = ctx?.packageManager ?: return
+                val isReplacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
 
                 when (action) {
                     Intent.ACTION_PACKAGE_REMOVED -> {
+                        if (isReplacing) return
                         cachedApps = cachedApps?.filter { it["packageName"] != packageName }
                         iconCache.remove(packageName)
                         this@PackageManagerModule.sendEvent("onPackageRemoved", mapOf("packageName" to packageName))
                     }
-                    Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REPLACED -> {
+                    Intent.ACTION_PACKAGE_ADDED -> {
+                        if (isReplacing) return
                         try {
                             val pkg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
@@ -142,10 +163,25 @@ class PackageManagerModule : Module() {
                             val parsed = parsePackageInfo(pm, pkg)
                             cachedApps = (cachedApps?.filter { it["packageName"] != packageName } ?: emptyList()) + parsed
                             iconCache.remove(packageName)
-                            val eventName = if (action == Intent.ACTION_PACKAGE_ADDED) "onPackageAdded" else "onPackageUpdated"
-                            this@PackageManagerModule.sendEvent(eventName, parsed)
+                            this@PackageManagerModule.sendEvent("onPackageAdded", parsed)
                         } catch (e: Exception) {
-                            // Package may have been removed immediately
+                            // Package may have been removed before inspection
+                        }
+                    }
+                    Intent.ACTION_PACKAGE_REPLACED -> {
+                        try {
+                            val pkg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+                            } else {
+                                @Suppress("DEPRECATION")
+                                pm.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+                            }
+                            val parsed = parsePackageInfo(pm, pkg)
+                            cachedApps = (cachedApps?.filter { it["packageName"] != packageName } ?: emptyList()) + parsed
+                            iconCache.remove(packageName)
+                            this@PackageManagerModule.sendEvent("onPackageUpdated", parsed)
+                        } catch (e: Exception) {
+                            // Package may have been removed before inspection
                         }
                     }
                 }

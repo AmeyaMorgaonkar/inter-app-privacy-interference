@@ -2,6 +2,7 @@ import { AppNode, CorrelationGraph, DeviceRiskSummary, Edge, SdkNode, Simulation
 import { MergedAppRecord, MergedTrackerRecord } from "../types/merge";
 import { computeAggregateExposureScore, computeCompositeRiskScore } from "./scoring";
 import { timeSync } from "../utils/perf";
+import { scanAppForEstimatedTrackers } from "./signatureScan";
 
 interface NormalizedAppInput {
   packageName: string;
@@ -24,6 +25,14 @@ function normalizeInputApps(
   for (const app of apps) {
     if (uninstalledSet.has(app.packageName)) continue;
 
+    let trackers = app.trackers;
+    if (trackers.length === 0 && app.source === "device") {
+      const estimated = scanAppForEstimatedTrackers(app);
+      if (estimated.length > 0) {
+        trackers = estimated;
+      }
+    }
+
     normalized.push({
       packageName: app.packageName,
       displayName: app.displayName,
@@ -31,7 +40,7 @@ function normalizeInputApps(
       iconUri: app.icon || undefined,
       permissions: app.permissions,
       source: app.source,
-      trackers: app.trackers,
+      trackers,
     });
   }
 
@@ -132,6 +141,7 @@ export function buildCorrelationGraph(
           source: app.packageName,
           target: String(tracker.id),
           relation: "embeds",
+          isEstimated: Boolean(tracker.isEstimated),
         });
       }
     }
@@ -148,6 +158,7 @@ export function buildCorrelationGraph(
         category: tracker.category || "Uncategorized",
         vendor: extractVendor(tracker),
         appIds,
+        isEstimated: Boolean(tracker.isEstimated),
       });
     }
 
@@ -286,4 +297,33 @@ export function getDeviceRiskSummary(
     sharedSdkCount,
     highestRiskApps: graph.appNodes.slice(0, 5),
   };
+}
+
+export function getAffectedAppsForPackageChange(
+  currentGraph: CorrelationGraph,
+  affectedPackageName: string,
+  affectedAppTrackers: MergedTrackerRecord[]
+): string[] {
+  const trackerIds = new Set<string>(
+    affectedAppTrackers.map((t) => String(t.id))
+  );
+
+  for (const edge of currentGraph.edges) {
+    if (edge.source === affectedPackageName) {
+      trackerIds.add(edge.target);
+    }
+  }
+
+  const affectedApps = new Set<string>();
+  for (const sdk of currentGraph.sdkNodes) {
+    if (trackerIds.has(sdk.id)) {
+      for (const appId of sdk.appIds) {
+        if (appId !== affectedPackageName) {
+          affectedApps.add(appId);
+        }
+      }
+    }
+  }
+
+  return Array.from(affectedApps);
 }

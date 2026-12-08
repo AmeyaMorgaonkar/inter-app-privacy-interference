@@ -8,11 +8,21 @@ import {
   refreshMergedAppsMutation,
 } from "../lib/queryClient";
 import { useAppStore } from "../store/useAppStore";
+import { setSimulationActivityLogger } from "../store/simulation";
+import { useSettingsStore } from "../store/useSettingsStore";
+import { logActivityEvent } from "../services/merge";
+import { useRealtimePackageSync } from "./useRealtimePackageSync";
 
 export function useInitializeAppData() {
+  useRealtimePackageSync();
+
   const syncAppsAndGraph = useAppStore((s) => s.syncAppsAndGraph);
   const setMetadata = useAppStore((s) => s.setMetadata);
   const setActivities = useAppStore((s) => s.setActivities);
+
+  useEffect(() => {
+    useSettingsStore.getState().loadSettings();
+  }, []);
 
   const appsQuery = useQuery({
     queryKey: queryKeys.mergedApps,
@@ -48,6 +58,16 @@ export function useInitializeAppData() {
   }, [activitiesQuery.data, setActivities]);
 
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    setSimulationActivityLogger((type, title, description) => {
+      logActivityEvent(type, title, description)
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: queryKeys.activities });
+        })
+        .catch(() => {});
+    });
+  }, [queryClient]);
 
   const refreshMutation = useMutation({
     mutationFn: refreshMergedAppsMutation,

@@ -11,11 +11,12 @@ import { CorrelationGraph, SdkNode } from "../../types/graph";
 import { Badge } from "../ui/Badge";
 import { CardGroup } from "../ui/CardGroup";
 import { ListRow } from "../ui/ListRow";
-import { colors, fontSizes, fonts, radii, spacing } from "../../theme/tokens";
+import { fontSizes, fonts, radii, spacing, useTheme } from "../../theme/tokens";
 
 export interface ListFallbackProps {
   graph: CorrelationGraph;
   onSelectSdk: (sdk: SdkNode) => void;
+  bottomPadding?: number;
 }
 
 interface SdkRowItemProps {
@@ -25,6 +26,7 @@ interface SdkRowItemProps {
 }
 
 const SdkRowItem = React.memo<SdkRowItemProps>(({ item, appLabelMap, onSelect }) => {
+  const { colors } = useTheme();
   const isShared = item.appIds.length > 1;
 
   return (
@@ -43,16 +45,26 @@ const SdkRowItem = React.memo<SdkRowItemProps>(({ item, appLabelMap, onSelect })
         onPress={() => onSelect(item)}
       />
 
-      <View style={styles.cardFooter}>
-        <Text style={styles.embeddingLabel}>Embedding packages:</Text>
+      <View style={[styles.cardFooter, { borderTopColor: colors.border }]}>
+        <Text style={[styles.embeddingLabel, { color: colors.foregroundSubtle }]}>
+          Embedding packages:
+        </Text>
         <View style={styles.appPillsContainer}>
           {item.appIds.map((id) => (
             <TouchableOpacity
               key={id}
-              style={styles.appPill}
+              style={[
+                styles.appPill,
+                {
+                  backgroundColor: colors.surface2,
+                  borderColor: colors.border,
+                },
+              ]}
               onPress={() => onSelect(item)}
             >
-              <Text style={styles.appPillText}>{appLabelMap.get(id) || id}</Text>
+              <Text style={[styles.appPillText, { color: colors.foregroundMuted }]}>
+                {appLabelMap.get(id) || id}
+              </Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -64,7 +76,9 @@ const SdkRowItem = React.memo<SdkRowItemProps>(({ item, appLabelMap, onSelect })
 export const ListFallback: React.FC<ListFallbackProps> = ({
   graph,
   onSelectSdk,
+  bottomPadding = spacing.xxxl,
 }) => {
+  const { colors } = useTheme();
   const [searchQuery, setSearchQuery] = useState("");
 
   const appLabelMap = useMemo(() => {
@@ -98,7 +112,14 @@ export const ListFallback: React.FC<ListFallbackProps> = ({
     <View style={styles.container}>
       <View style={styles.searchSection}>
         <TextInput
-          style={styles.searchInput}
+          style={[
+            styles.searchInput,
+            {
+              backgroundColor: colors.surface1,
+              borderColor: colors.border,
+              color: colors.foreground,
+            },
+          ]}
           placeholder="Filter trackers, categories, or apps..."
           placeholderTextColor={colors.foregroundSubtle}
           value={searchQuery}
@@ -110,14 +131,19 @@ export const ListFallback: React.FC<ListFallbackProps> = ({
       <FlatList
         data={filteredSdks}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: bottomPadding },
+        ]}
         initialNumToRender={10}
         maxToRenderPerBatch={10}
         windowSize={5}
-        removeClippedSubviews={true}
+        removeClippedSubviews
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>No tracking SDKs match search.</Text>
+            <Text style={[styles.emptyText, { color: colors.foregroundSubtle }]}>
+              No tracking SDKs match search.
+            </Text>
           </View>
         }
         renderItem={({ item }) => (
@@ -135,28 +161,23 @@ export const ListFallback: React.FC<ListFallbackProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
   },
   searchSection: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.screenHorizontal,
     paddingTop: spacing.sm,
     paddingBottom: spacing.xs,
   },
   searchInput: {
-    backgroundColor: colors.surface1,
-    borderColor: colors.border,
     borderWidth: 1,
     borderRadius: radii.control,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    color: colors.foreground,
     fontFamily: fonts.sans,
     fontSize: fontSizes.sm,
   },
   listContent: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.screenHorizontal,
     paddingTop: spacing.sm,
-    paddingBottom: spacing.xxxl,
     gap: spacing.sm,
   },
   cardGroup: {
@@ -166,15 +187,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.md,
     paddingTop: spacing.xs,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     gap: spacing.xs,
   },
   embeddingLabel: {
     fontFamily: fonts.sans,
-    fontSize: 10,
-    color: colors.foregroundSubtle,
+    fontSize: fontSizes.micro,
     textTransform: "uppercase",
   },
   appPillsContainer: {
@@ -183,8 +201,6 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   appPill: {
-    backgroundColor: colors.surface2,
-    borderColor: colors.border,
     borderWidth: 1,
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
@@ -192,8 +208,7 @@ const styles = StyleSheet.create({
   },
   appPillText: {
     fontFamily: fonts.mono,
-    fontSize: 11,
-    color: colors.foregroundMuted,
+    fontSize: fontSizes.caption,
   },
   emptyContainer: {
     padding: spacing.xl,
@@ -202,6 +217,5 @@ const styles = StyleSheet.create({
   emptyText: {
     fontFamily: fonts.sans,
     fontSize: fontSizes.sm,
-    color: colors.foregroundSubtle,
   },
 });

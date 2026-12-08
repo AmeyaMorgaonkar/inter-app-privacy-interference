@@ -49,3 +49,5 @@ yarn-error.*
 # supabase
 supabase/.temp/
 .temp/
+
+brand-options.html

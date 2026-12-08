@@ -6,36 +6,40 @@ import {
   Text,
   View,
 } from "react-native";
-import { BlurView } from "expo-blur";
 import {
   Badge,
+  Card,
   CardGroup,
+  DonutChart,
   ListRow,
   QuickActionTile,
   ScoreCard,
+  ScreenContainer,
+  ScreenHeader,
   SectionHeader,
   SegmentedControl,
+  StatCard,
+  useTabBarBottomPadding,
 } from "../components/ui";
-import { colors, fontSizes, fonts, radii, spacing } from "../theme/tokens";
+import { fontSizes, fonts, spacing, useTheme } from "../theme/tokens";
 
-export const ComponentGallery: React.FC = () => {
+export interface ComponentGalleryProps {
+  isVisible?: boolean;
+  onNavigateBack?: () => void;
+}
+
+export const ComponentGallery: React.FC<ComponentGalleryProps> = ({
+  isVisible = true,
+  onNavigateBack,
+}) => {
+  const { colors } = useTheme();
+  const bottomPadding = useTabBarBottomPadding();
+
   const [selectedTile, setSelectedTile] = useState<string>("scans");
   const [selectedView, setSelectedView] = useState<string>("overview");
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
   const scrollY = useRef(new Animated.Value(0)).current;
-
-  const headerBgOpacity = scrollY.interpolate({
-    inputRange: [30, 70],
-    outputRange: [0, 1],
-    extrapolate: "clamp",
-  });
-
-  const navTitleOpacity = scrollY.interpolate({
-    inputRange: [50, 75],
-    outputRange: [0, 1],
-    extrapolate: "clamp",
-  });
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -45,27 +49,13 @@ export const ComponentGallery: React.FC = () => {
   };
 
   return (
-    <View style={styles.container}>
-      <Animated.View
-        style={[styles.topNavContainer, { opacity: headerBgOpacity }]}
-        pointerEvents="none"
-      >
-        <BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
-        <View style={styles.topNavTintOverlay} />
-        <View style={styles.topNavBorder} />
-      </Animated.View>
-
-      <View style={styles.topNavTitleOverlay} pointerEvents="none">
-        <Animated.Text
-          style={[styles.topNavTitle, { opacity: navTitleOpacity }]}
-        >
-          Design System Gallery
-        </Animated.Text>
-      </View>
-
+    <ScreenContainer isActive={isVisible}>
       <Animated.ScrollView
-        style={styles.container}
-        contentContainerStyle={styles.content}
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: bottomPadding },
+        ]}
         showsVerticalScrollIndicator={false}
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { y: scrollY } } }],
@@ -80,12 +70,15 @@ export const ComponentGallery: React.FC = () => {
           />
         }
       >
-        <View style={styles.header}>
-          <Text style={styles.largeTitle}>Design System Gallery</Text>
-          <Text style={styles.subtitle}>Milestone 2 Component Showcase</Text>
+        <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <ScreenHeader
+            title="Design System Gallery"
+            subtitle="Tokens, Glass Surfaces & Component Showcase"
+            onBack={onNavigateBack}
+            backAccessibilityLabel="Back to Home"
+          />
         </View>
 
-        {/* View Switcher: Segmented Control */}
         <View style={styles.section}>
           <SegmentedControl
             options={[
@@ -98,7 +91,6 @@ export const ComponentGallery: React.FC = () => {
           />
         </View>
 
-        {/* 1. ScoreCard Component */}
         <SectionHeader title="1. ScoreCard Component" count={2} />
         <View style={styles.section}>
           <ScoreCard
@@ -121,15 +113,14 @@ export const ComponentGallery: React.FC = () => {
           />
         </View>
 
-        {/* 2. Grouped ListRow Component */}
-        <SectionHeader
-          title="2. Grouped List (Swipe Left)"
-          count={3}
-          actionLabel="View All"
-          onActionPress={() => {}}
-        />
         <View style={styles.section}>
-          <CardGroup>
+          <CardGroup
+            title="2. Grouped List (Swipe Left)"
+            subtitle="CardGroup header integrated inside card"
+            count={3}
+            actionLabel="View all"
+            onActionPress={() => {}}
+          >
             <ListRow
               title="Instagram"
               subtitle="com.instagram.android • 8 Trackers"
@@ -177,7 +168,6 @@ export const ComponentGallery: React.FC = () => {
           </CardGroup>
         </View>
 
-        {/* 3. Badge Component */}
         <SectionHeader title="3. Badge Component" count={5} />
         <View style={[styles.section, styles.rowWrap]}>
           <Badge label="SAFE" variant="safe" style={styles.badgeItem} />
@@ -187,7 +177,6 @@ export const ComponentGallery: React.FC = () => {
           <Badge label="MONO: 99.4%" variant="safe" useMono style={styles.badgeItem} />
         </View>
 
-        {/* 4. QuickActionTile Component */}
         <SectionHeader title="4. QuickActionTile Component" count={3} />
         <View style={[styles.section, styles.tileRow]}>
           <QuickActionTile
@@ -213,80 +202,65 @@ export const ComponentGallery: React.FC = () => {
           />
         </View>
 
-        {/* 5. SectionHeader Demo */}
-        <SectionHeader title="5. Structure & Motion Spec" count={7} />
-        <View style={styles.demoBox}>
-          <Text style={styles.demoText}>
-            Layered iOS structural & motion conventions: 18px rounded card groups, internal dividers, translucent nav bar, collapsible large titles, subtle floating card shadows, swipeable list actions, pull-to-refresh, and segmented controls.
-          </Text>
+        <View style={styles.section}>
+          <CardGroup
+            title="5. DonutChart Component"
+            subtitle="Segmented arcs with round & butt caps"
+            count={4}
+          >
+            <View style={{ padding: spacing.lg }}>
+              <DonutChart
+                data={[
+                  { id: "1", label: "Identity & Profiling", value: 261, percentage: 56, color: colors.chart1 },
+                  { id: "2", label: "Storage & Documents", value: 108, percentage: 23, color: colors.chart2 },
+                  { id: "3", label: "Contacts & Social", value: 64, percentage: 14, color: colors.chart3 },
+                  { id: "4", label: "Others", value: 12, percentage: 2, color: colors.chartOther },
+                ]}
+                totalValue={445}
+                totalLabel="apps"
+              />
+            </View>
+          </CardGroup>
         </View>
+
+        <SectionHeader title="6. StatCard Component" count={4} />
+        <View style={[styles.section, styles.statGrid]}>
+          <View style={styles.statGridItem}>
+            <StatCard id="s1" label="Apps scanned" value={464} icon="grid" variant="compact" onPress={() => {}} />
+          </View>
+          <View style={styles.statGridItem}>
+            <StatCard id="s2" label="Trackers found" value={50} icon="shield" variant="compact" onPress={() => {}} />
+          </View>
+          <View style={styles.statGridItem}>
+            <StatCard id="s3" label="Shared SDKs" value={26} icon="share-2" variant="compact" onPress={() => {}} />
+          </View>
+          <View style={styles.statGridItem}>
+            <StatCard id="s4" label="Side-channel apps" value={459} icon="alert-triangle" variant="compact" onPress={() => {}} />
+          </View>
+        </View>
+
+        <SectionHeader title="7. Glass Card Spec" count={7} />
+        <Card contentStyle={styles.demoBox}>
+          <Text style={[styles.demoText, { color: colors.foregroundMuted }]}>
+            Static glassmorphism: translucent fill over non-scrolling RadialGradient AmbientBackground with diagonal LinearGradient sheen and lit top/left borders.
+          </Text>
+        </Card>
       </Animated.ScrollView>
-    </View>
+    </ScreenContainer>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  scroll: {
     flex: 1,
-    backgroundColor: colors.background,
-  },
-  topNavContainer: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 56,
-    zIndex: 100,
-    overflow: "hidden",
-  },
-  topNavTintOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0, 0, 0, 0.4)",
-  },
-  topNavBorder: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 1,
-    backgroundColor: colors.border,
-  },
-  topNavTitleOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 56,
-    zIndex: 101,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  topNavTitle: {
-    fontFamily: fonts.sansSemiBold,
-    fontSize: fontSizes.base,
-    color: colors.foreground,
   },
   content: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xxxl,
+    paddingTop: spacing.xs,
   },
   header: {
     marginBottom: spacing.lg,
     paddingBottom: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  largeTitle: {
-    fontFamily: fonts.sansBold,
-    fontSize: fontSizes.xl,
-    color: colors.foreground,
-    marginBottom: spacing.xs,
-  },
-  subtitle: {
-    fontFamily: fonts.mono,
-    fontSize: fontSizes.xs,
-    color: colors.foregroundSubtle,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   section: {
     marginBottom: spacing.xl,
@@ -310,17 +284,21 @@ const styles = StyleSheet.create({
   tileItem: {
     flex: 1,
   },
+  statGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.md,
+  },
+  statGridItem: {
+    flexBasis: "48%",
+    flexGrow: 1,
+  },
   demoBox: {
-    backgroundColor: colors.surface1,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: radii.card,
     padding: spacing.md,
   },
   demoText: {
     fontFamily: fonts.sans,
     fontSize: fontSizes.sm,
-    color: colors.foregroundMuted,
     lineHeight: 20,
   },
 });

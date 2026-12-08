@@ -1,58 +1,192 @@
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 import Svg, { Circle } from "react-native-svg";
-import { colors, fontSizes, fonts, radii, shadows, spacing } from "../../theme/tokens";
+import { Feather } from "@expo/vector-icons";
+import { Badge } from "./Badge";
+import { getRiskBadgeVariant, getRiskColor, getRiskLevel } from "../../constants/risk";
+import { fontSizes, fonts, radii, spacing, useTheme } from "../../theme/tokens";
 
 export interface ScoreCardProps {
-  score: number; // 0 to 100
+  score: number;
+  variant?: "card" | "hero";
+  isHeroMode?: boolean;
   title?: string;
   subtitle?: string;
   lastScanText?: string;
   actionLabel?: string;
   onActionPress?: () => void;
   invertGaugeColor?: boolean;
+  badgeLabel?: string;
+  badgeVariant?: "safe" | "moderate" | "high" | "neutral";
+  previousScore?: number | null;
+  delta?: number;
+  isLoading?: boolean;
+  isActionLoading?: boolean;
   style?: ViewStyle;
 }
 
 export const ScoreCard: React.FC<ScoreCardProps> = ({
   score,
+  variant = "card",
+  isHeroMode = false,
   title = "Privacy Security Score",
   subtitle = "Based on cross-app tracker overlap",
   lastScanText = "Last scanned 5m ago",
   actionLabel,
   onActionPress,
   invertGaugeColor = false,
+  badgeLabel,
+  badgeVariant,
+  previousScore,
+  delta = 0,
+  isLoading = false,
+  isActionLoading = false,
   style,
 }) => {
-  const normalizedScore = Math.min(100, Math.max(0, score));
+  const { colors, isDark } = useTheme();
 
-  // Radial Gauge Geometry
-  const size = 96;
-  const strokeWidth = 8;
-  const center = size / 2;
-  const radius = (size - strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (circumference * normalizedScore) / 100;
+  const normalizedScore = Math.min(100, Math.max(0, score));
+  const riskLevel = getRiskLevel(normalizedScore);
+  const defaultBadgeVariant = getRiskBadgeVariant(normalizedScore);
 
   const gaugeColor = invertGaugeColor
     ? normalizedScore >= 70
       ? colors.danger
       : normalizedScore >= 40
-      ? colors.warning
-      : colors.accent
-    : normalizedScore >= 75
-    ? colors.accent
-    : normalizedScore >= 45
-    ? colors.warning
-    : colors.danger;
+        ? colors.warning
+        : colors.accent
+    : getRiskColor(normalizedScore);
+
+  const size = 96;
+  const strokeWidth = variant === "hero" ? 6 : 8;
+  const center = size / 2;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (circumference * normalizedScore) / 100;
+
+  const textColor = isHeroMode ? colors.heroForeground : colors.foreground;
+  const subtleColor = isHeroMode ? colors.heroSubtle : colors.foregroundSubtle;
+
+  const btnBg = isHeroMode ? colors.heroForeground : colors.primaryButton;
+  const btnTextColor = isHeroMode ? colors.heroBackground : colors.primaryButtonText;
+
+  const renderDelta = () => {
+    if (previousScore === null || delta === 0) {
+      return (
+        <View style={styles.deltaRow}>
+          <Text style={[styles.metaText, { color: subtleColor }]}>
+            No change since last scan
+          </Text>
+        </View>
+      );
+    }
+    if (delta < 0) {
+      return (
+        <View style={styles.deltaRow}>
+          <View style={[styles.deltaChip, { backgroundColor: colors.accentDim }]}>
+            <Feather name="arrow-down" size={11} color={colors.accent} />
+            <Text style={[styles.deltaValue, { color: colors.accent }]}>
+              {Math.abs(delta)}
+            </Text>
+          </View>
+          <Text style={[styles.metaText, { color: subtleColor }]}>
+            since last scan
+          </Text>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.deltaRow}>
+        <View style={[styles.deltaChip, { backgroundColor: colors.dangerDim }]}>
+          <Feather name="arrow-up" size={11} color={colors.danger} />
+          <Text style={[styles.deltaValue, { color: colors.danger }]}>
+            {delta}
+          </Text>
+        </View>
+        <Text style={[styles.metaText, { color: subtleColor }]}>
+          since last scan
+        </Text>
+      </View>
+    );
+  };
+
+  if (variant === "hero") {
+    return (
+      <View style={[styles.heroContainer, style]}>
+        <View style={styles.heroInfoCol}>
+          <View style={styles.heroBadgeRow}>
+            <Badge
+              label={badgeLabel || `${riskLevel.toUpperCase()} RISK`}
+              variant={badgeVariant || defaultBadgeVariant}
+              useMono
+            />
+          </View>
+
+          <View style={styles.heroScoreRow}>
+            <Text
+              style={[styles.heroScoreValue, { color: textColor }]}
+              maxFontSizeMultiplier={1.15}
+            >
+              {isLoading ? "—" : normalizedScore}
+            </Text>
+            <Text
+              style={[styles.heroScoreBase, { color: subtleColor }]}
+              maxFontSizeMultiplier={1.15}
+            >
+              /100
+            </Text>
+          </View>
+
+          <View style={styles.heroMetaCol}>
+            {renderDelta()}
+            <Text style={[styles.metaText, { color: subtleColor }]}>
+              {lastScanText}
+            </Text>
+          </View>
+        </View>
+
+        {actionLabel && onActionPress && (
+          <TouchableOpacity
+            onPress={onActionPress}
+            activeOpacity={0.8}
+            disabled={isActionLoading}
+            style={[
+              styles.primaryButton,
+              { backgroundColor: btnBg },
+              isActionLoading && styles.actionButtonDisabled,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel}
+          >
+            <Text style={[styles.primaryButtonText, { color: btnTextColor }]}>
+              {isActionLoading ? "Scanning packages..." : actionLabel}
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  }
 
   return (
-    <View style={[styles.card, style]}>
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.surface1,
+          borderColor: colors.border,
+        },
+        style,
+      ]}
+    >
       <View style={styles.topRow}>
         <View style={styles.infoContainer}>
-          <Text style={styles.title}>{title}</Text>
-          <Text style={styles.subtitle}>{subtitle}</Text>
-          <Text style={styles.lastScan}>{lastScanText}</Text>
+          <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>
+          <Text style={[styles.subtitle, { color: colors.foregroundMuted }]}>
+            {subtitle}
+          </Text>
+          <Text style={[styles.lastScan, { color: colors.foregroundSubtle }]}>
+            {lastScanText}
+          </Text>
         </View>
 
         <View style={styles.gaugeContainer}>
@@ -61,7 +195,7 @@ export const ScoreCard: React.FC<ScoreCardProps> = ({
               cx={center}
               cy={center}
               r={radius}
-              stroke={colors.surface2}
+              stroke={colors.gaugeTrack}
               strokeWidth={strokeWidth}
               fill="none"
             />
@@ -80,7 +214,7 @@ export const ScoreCard: React.FC<ScoreCardProps> = ({
           </Svg>
           <View style={styles.scoreOverlay}>
             <Text style={[styles.scoreText, { color: gaugeColor }]}>
-              {normalizedScore}
+              {isLoading ? "…" : normalizedScore}
             </Text>
           </View>
         </View>
@@ -90,9 +224,18 @@ export const ScoreCard: React.FC<ScoreCardProps> = ({
         <TouchableOpacity
           onPress={onActionPress}
           activeOpacity={0.8}
-          style={styles.actionButton}
+          disabled={isActionLoading}
+          style={[
+            styles.primaryButton,
+            { backgroundColor: btnBg },
+            isActionLoading && styles.actionButtonDisabled,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
         >
-          <Text style={styles.actionText}>{actionLabel}</Text>
+          <Text style={[styles.primaryButtonText, { color: btnTextColor }]}>
+            {isActionLoading ? "Scanning..." : actionLabel}
+          </Text>
         </TouchableOpacity>
       )}
     </View>
@@ -101,12 +244,75 @@ export const ScoreCard: React.FC<ScoreCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surface1,
     borderRadius: radii.card,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: spacing.cardPadding,
+  },
+  heroContainer: {
+    paddingVertical: spacing.sm,
+    gap: spacing.md + 2,
+  },
+  heroInfoCol: {
+    gap: spacing.xs,
+  },
+  heroBadgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  heroScoreRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 4,
+    marginTop: 2,
+  },
+  heroScoreValue: {
+    fontFamily: fonts.monoBold,
+    fontSize: fontSizes.displayLarge,
+    letterSpacing: -2,
+    lineHeight: 74,
+  },
+  heroScoreBase: {
+    fontFamily: fonts.monoMedium,
+    fontSize: fontSizes.displaySub,
+  },
+  heroMetaCol: {
+    gap: 4,
+    marginTop: 2,
+  },
+  deltaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  deltaChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: radii.control,
+  },
+  deltaValue: {
+    fontFamily: fonts.monoBold,
+    fontSize: fontSizes.caption,
+  },
+  metaText: {
+    fontFamily: fonts.sans,
+    fontSize: fontSizes.sm,
+  },
+  primaryButton: {
+    height: 48,
+    borderRadius: radii.button,
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryButtonText: {
+    fontFamily: fonts.sansSemiBold,
+    fontSize: fontSizes.eyebrow,
+  },
+  actionButtonDisabled: {
+    opacity: 0.6,
   },
   topRow: {
     flexDirection: "row",
@@ -120,19 +326,16 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: fonts.sansSemiBold,
     fontSize: fontSizes.base,
-    color: colors.foreground,
     marginBottom: spacing.xs / 2,
   },
   subtitle: {
     fontFamily: fonts.sans,
     fontSize: fontSizes.xs,
-    color: colors.foregroundMuted,
     marginBottom: spacing.sm,
   },
   lastScan: {
     fontFamily: fonts.mono,
     fontSize: fontSizes.xs,
-    color: colors.foregroundSubtle,
   },
   gaugeContainer: {
     position: "relative",
@@ -149,20 +352,5 @@ const styles = StyleSheet.create({
   scoreText: {
     fontFamily: fonts.monoBold,
     fontSize: fontSizes.xl,
-  },
-  actionButton: {
-    marginTop: spacing.lg,
-    backgroundColor: colors.surface2,
-    borderColor: colors.borderStrong,
-    borderWidth: 1,
-    borderRadius: radii.control,
-    paddingVertical: spacing.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  actionText: {
-    fontFamily: fonts.sansMedium,
-    fontSize: fontSizes.sm,
-    color: colors.foreground,
   },
 });

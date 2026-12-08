@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
-import { colors, fontSizes, fonts, radii, spacing } from "../../theme/tokens";
+import { fontSizes, fonts, radii, spacing, useTheme } from "../../theme/tokens";
 
 export interface QuickActionTileProps {
   title: string;
@@ -19,22 +19,27 @@ const QuickActionTileComponent: React.FC<QuickActionTileProps> = ({
   onPress,
   style,
 }) => {
+  const { colors } = useTheme();
+
   return (
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.75}
       style={[
         styles.tile,
-        selected ? styles.tileSelected : styles.tileDefault,
+        {
+          backgroundColor: selected ? colors.accentDim : colors.surface1,
+          borderColor: selected ? colors.accent : colors.border,
+        },
         style,
       ]}
     >
       {icon && <View style={styles.iconContainer}>{icon}</View>}
-      <Text style={[styles.title, selected && styles.titleSelected]}>
+      <Text style={[styles.title, { color: colors.foreground }]}>
         {title}
       </Text>
       {subtitle && (
-        <Text style={[styles.subtitle, selected && styles.subtitleSelected]}>
+        <Text style={[styles.subtitle, { color: colors.foregroundSubtle }]}>
           {subtitle}
         </Text>
       )}
@@ -53,32 +58,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "flex-start",
   },
-  tileDefault: {
-    backgroundColor: colors.surface1,
-    borderColor: colors.border,
-  },
-  tileSelected: {
-    backgroundColor: colors.accentDim,
-    borderColor: colors.accent,
-  },
   iconContainer: {
     marginBottom: spacing.sm,
   },
   title: {
     fontFamily: fonts.sansSemiBold,
     fontSize: fontSizes.base,
-    color: colors.foreground,
-  },
-  titleSelected: {
-    color: colors.foreground,
   },
   subtitle: {
     fontFamily: fonts.mono,
     fontSize: fontSizes.xs,
-    color: colors.foregroundSubtle,
     marginTop: spacing.xs / 2,
-  },
-  subtitleSelected: {
-    color: colors.foregroundSubtle,
   },
 });

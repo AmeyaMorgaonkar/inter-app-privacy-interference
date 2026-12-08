@@ -2,6 +2,7 @@ export {
   ping,
   getInstalledApps,
   getAppIcon,
+  getAppInfo,
   addPackageAddedListener,
   addPackageRemovedListener,
   addPackageUpdatedListener,
