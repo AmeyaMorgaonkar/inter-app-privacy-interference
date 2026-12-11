@@ -206,8 +206,7 @@ export function deserializeGraphFromUrlParam(
 }
 
 export function getShareWebBaseUrl(): string {
-  const configured =
-    typeof process !== "undefined" ? process.env?.EXPO_PUBLIC_SHARE_WEB_URL : undefined;
+  const configured = process.env.EXPO_PUBLIC_SHARE_WEB_URL;
   const trimmed = configured?.trim();
   return trimmed && trimmed.length > 0 ? trimmed.replace(/\/+$/, "") : DEFAULT_SHARE_WEB_URL;
 }
