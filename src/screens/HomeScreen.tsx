@@ -12,6 +12,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { AppDetailModal } from "../components/AppDetailModal";
@@ -64,6 +65,15 @@ const DEFAULT_SUMMARY = {
   highestRiskApps: [] as AppNode[],
 };
 
+// The greeting → score → badge → Scan Now block fills ~40% of the screen.
+// Extra space is pushed between the greeting and the score card, so the
+// greeting stays pinned exactly where it was.
+const HEADER_SCREEN_RATIO = 0.4;
+// Lift the score/badge/meta group while keeping Scan Now pinned in place.
+const HERO_CONTENT_LIFT_RATIO = 0.05;
+// Tiny upward nudge for Scan Now so it sits a bit closer to the meta text.
+const HERO_BUTTON_LIFT = 6;
+
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   isVisible = true,
   onNavigateTab,
@@ -71,6 +81,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const bottomPadding = useTabBarBottomPadding();
+  const { height: windowHeight } = useWindowDimensions();
 
   const apps = useAppStore((s) => s.apps);
   const metadata = useAppStore((s) => s.metadata);
@@ -354,6 +365,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [toggleSimulateUninstall, onNavigateTab]
   );
 
+  const topPadding = insets.top + spacing.xs;
+  const headerBlockMinHeight = Math.max(
+    0,
+    windowHeight * HEADER_SCREEN_RATIO - topPadding
+  );
+  const heroContentOffsetY = windowHeight * HERO_CONTENT_LIFT_RATIO;
+
   if (isLoading && apps.length === 0) {
     return (
       <ScreenContainer noTopPadding noHorizontalPadding isActive={isVisible}>
@@ -366,8 +384,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       </ScreenContainer>
     );
   }
-
-  const topPadding = insets.top + spacing.xs;
 
   return (
     <ScreenContainer noTopPadding noHorizontalPadding isActive={isVisible}>
@@ -398,7 +414,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           />
         }
       >
-        <View style={styles.headerBlock} onLayout={handleHeaderLayout}>
+        <View
+          style={[styles.headerBlock, { minHeight: headerBlockMinHeight }]}
+          onLayout={handleHeaderLayout}
+        >
           <DashboardHeader />
           <DashboardScoreCard
             score={summary.exposureScore}
@@ -408,6 +427,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             isScanning={isRefetching}
             onScanPress={onPullRefresh}
             isLoading={isLoading}
+            heroContentOffsetY={heroContentOffsetY}
+            heroButtonOffsetY={HERO_BUTTON_LIFT}
           />
         </View>
 
@@ -470,6 +491,7 @@ const styles = StyleSheet.create({
   },
   headerBlock: {
     gap: spacing.sm,
+    justifyContent: "space-between",
   },
   centerContainer: {
     flex: 1,

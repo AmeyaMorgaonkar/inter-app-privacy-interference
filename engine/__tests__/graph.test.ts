@@ -278,3 +278,76 @@ test("layout engine: computeGraphLayout caches and returns valid coordinate boun
   }
 });
 
+test("smart filtering: keeps tracker apps + pinned top offenders and honors user_apps filter", () => {
+  const { filterCorrelationGraph } = require("../graph");
+
+  const apps: MergedAppRecord[] = [
+    ...FIXTURE_APPS,
+    {
+      packageName: "com.android.system.telemetry",
+      displayName: "System Telemetry",
+      installSource: "system",
+      firstInstallTime: 1000,
+      lastUpdateTime: 2000,
+      isSystemApp: true,
+      icon: null,
+      source: "exodus",
+      trackerCount: 1,
+      trackers: [META_TRACKER],
+      permissions: [{ name: "android.permission.ACCESS_FINE_LOCATION", granted: true }],
+      scannedAt: Date.now(),
+    },
+  ];
+
+  // Add 12 zero-tracker low-risk apps so only top 10 overall are pinned
+  for (let i = 0; i < 12; i++) {
+    apps.push({
+      packageName: `com.benign.app${i}`,
+      displayName: `Benign ${i}`,
+      installSource: "com.android.vending",
+      firstInstallTime: 1000,
+      lastUpdateTime: 2000,
+      isSystemApp: false,
+      icon: null,
+      source: "device",
+      trackerCount: 0,
+      trackers: [],
+      permissions: [],
+      scannedAt: Date.now(),
+    });
+  }
+
+  const fullGraph = buildCorrelationGraph(apps);
+  const allFiltered = filterCorrelationGraph(fullGraph, "all_with_trackers");
+  assert.ok(allFiltered.shownAppCount < fullGraph.appNodes.length);
+  assert.ok(allFiltered.hiddenNoTrackerCount > 0);
+  assert.equal(allFiltered.pinnedIds.size, 10);
+
+  const userFiltered = filterCorrelationGraph(fullGraph, "user_apps");
+  // System app with high risk in top 10 stays pinned; non-pinned system apps would be excluded
+  assert.ok(
+    userFiltered.graph.appNodes.some((a: AppNode) => a.id === "com.android.system.telemetry")
+  );
+});
+
+test("share minimal serialization: uses hash fragment and omits permissions", () => {
+  const {
+    generateShareUrl,
+    extractGraphParamFromLocation,
+    deserializeGraphFromUrlParam,
+  } = require("../share");
+
+  const graph = buildCorrelationGraph(FIXTURE_APPS);
+  const url = generateShareUrl(graph, "https://example.com", { minimal: true });
+  assert.ok(url.startsWith("https://example.com/share#graph="));
+
+  const fragment = url.slice(url.indexOf("#"));
+  const extracted = extractGraphParamFromLocation("", fragment);
+  assert.ok(extracted);
+
+  const decoded = deserializeGraphFromUrlParam(extracted!);
+  assert.ok(decoded);
+  assert.equal(decoded!.appNodes.length, graph.appNodes.length);
+  assert.equal(decoded!.appNodes[0].permissions.length, 0);
+});
+

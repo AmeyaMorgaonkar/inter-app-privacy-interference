@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
-import { StyleSheet, Text, View, ViewStyle } from "react-native";
-import { fontSizes, fonts, radii, spacing, useTheme } from "../../theme/tokens";
+import { Platform, StyleSheet, Text, View, ViewStyle } from "react-native";
+import { fontSizes, fonts, layout, radii, useTheme } from "../../theme/tokens";
 
 export type BadgeVariant = "safe" | "moderate" | "high" | "neutral";
 
@@ -79,9 +79,9 @@ export const Badge = React.memo(BadgeComponent);
 
 const styles = StyleSheet.create({
   badge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs / 2,
-    borderRadius: radii.control,
+    height: layout.badgeHeight,
+    paddingHorizontal: layout.badgePaddingHorizontal,
+    borderRadius: radii.full,
     borderWidth: 1,
     alignSelf: "flex-start",
     justifyContent: "center",
@@ -91,5 +91,6 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.xs,
     textTransform: "uppercase",
     letterSpacing: 0.5,
+    ...(Platform.OS === "android" ? { includeFontPadding: false } : null),
   },
 });

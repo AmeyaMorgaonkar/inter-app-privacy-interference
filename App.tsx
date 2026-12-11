@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { BlurTargetView, BlurView } from "expo-blur";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -34,6 +35,8 @@ import { SearchScreen } from "./src/screens/SearchScreen";
 import { InsightsScreen } from "./src/screens/InsightsScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { SimulationBanner } from "./src/components/SimulationBanner";
+import { extractGraphParamFromLocation } from "./src/engine/share";
+import { ShareView } from "./web";
 import {
   ThemeProvider,
   fontSizes,
@@ -357,6 +360,12 @@ export default function App() {
     GeistMono_700Bold,
   });
 
+  const isWebShareRoute =
+    Platform.OS === "web" &&
+    typeof window !== "undefined" &&
+    (window.location.pathname.startsWith("/share") ||
+      extractGraphParamFromLocation(window.location.search, window.location.hash) !== null);
+
   if (!fontsLoaded) {
     return (
       <View style={styles.loadingContainer}>
@@ -366,15 +375,20 @@ export default function App() {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <AppContent />
-      </ThemeProvider>
-    </QueryClientProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          {isWebShareRoute ? <ShareView /> : <AppContent />}
+        </ThemeProvider>
+      </QueryClientProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     position: "relative",

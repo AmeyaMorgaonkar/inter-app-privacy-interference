@@ -10,6 +10,8 @@ export interface DashboardScoreCardProps {
   onScanPress: () => void;
   isLoading?: boolean;
   isHeroMode?: boolean;
+  heroContentOffsetY?: number;
+  heroButtonOffsetY?: number;
 }
 
 export const DashboardScoreCard: React.FC<DashboardScoreCardProps> = ({
@@ -21,6 +23,8 @@ export const DashboardScoreCard: React.FC<DashboardScoreCardProps> = ({
   onScanPress,
   isLoading = false,
   isHeroMode = false,
+  heroContentOffsetY = 0,
+  heroButtonOffsetY = 0,
 }) => {
   return (
     <ScoreCard
@@ -34,6 +38,8 @@ export const DashboardScoreCard: React.FC<DashboardScoreCardProps> = ({
       onActionPress={onScanPress}
       isLoading={isLoading}
       isActionLoading={isScanning}
+      heroContentOffsetY={heroContentOffsetY}
+      heroButtonOffsetY={heroButtonOffsetY}
     />
   );
 };

@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Feather } from "@expo/vector-icons";
 import { fontSizes, fonts, spacing, useTheme } from "../../theme/tokens";
+import { BrandMark } from "../ui";
 
 export interface DashboardHeaderProps {
   isHeroMode?: boolean;
@@ -21,6 +21,7 @@ const DashboardHeaderComponent: React.FC<DashboardHeaderProps> = ({
   const greeting = getTimeBasedGreeting();
 
   const greetingColor = isHeroMode ? colors.heroMuted : colors.foregroundMuted;
+  const markInkColor = isHeroMode ? colors.heroForeground : colors.foreground;
   const borderColor = isHeroMode ? colors.heroBorder : colors.border;
   const buttonFill = isHeroMode ? colors.heroBorder : colors.surface2;
 
@@ -36,7 +37,7 @@ const DashboardHeaderComponent: React.FC<DashboardHeaderProps> = ({
             },
           ]}
         >
-          <Feather name="shield" size={16} color={colors.accent} />
+          <BrandMark variant="route" size={20} inkColor={markInkColor} />
         </View>
         <Text
           style={[styles.greetingText, { color: greetingColor }]}

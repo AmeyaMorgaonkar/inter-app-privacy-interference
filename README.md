@@ -1,7 +1,7 @@
-# Inter-App Privacy Interference
+# SDK Map
 
-Visualizes how installed Android apps share tracker SDKs, revealing the
-cross-app picture advertisers and data brokers can assemble about you.
+Android app visualizing how installed apps share tracker SDKs, revealing the
+cross-app picture advertisers and data brokers can assemble about you (Inter-App Privacy Interference engine).
 
 Built with **Expo (React Native)**, a **Kotlin native module** for
 PackageManager access, **Supabase** for backend, and the

@@ -20,6 +20,7 @@ import {
   SegmentedControl,
   StatCard,
   useTabBarBottomPadding,
+  BrandMark,
 } from "../components/ui";
 import { fontSizes, fonts, spacing, useTheme } from "../theme/tokens";
 
@@ -244,6 +245,14 @@ export const ComponentGallery: React.FC<ComponentGalleryProps> = ({
           <Text style={[styles.demoText, { color: colors.foregroundMuted }]}>
             Static glassmorphism: translucent fill over non-scrolling RadialGradient AmbientBackground with diagonal LinearGradient sheen and lit top/left borders.
           </Text>
+        </Card>
+
+        <SectionHeader title="8. BrandMark Component" count={2} />
+        <Card contentStyle={styles.demoBox}>
+          <View style={styles.rowWrap}>
+            <BrandMark variant="wordmark" size={72} />
+            <BrandMark variant="route" size={44} />
+          </View>
         </Card>
       </Animated.ScrollView>
     </ScreenContainer>

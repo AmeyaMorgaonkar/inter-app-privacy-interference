@@ -1,13 +1,25 @@
-import { AppNode, CorrelationGraph, DeviceRiskSummary, Edge, SdkNode, SimulationState } from "../types/graph";
+import {
+  AppNode,
+  CorrelationGraph,
+  DeviceRiskSummary,
+  Edge,
+  FilteredGraphResult,
+  GraphFilterMode,
+  SdkNode,
+  SimulationState,
+} from "../types/graph";
 import { MergedAppRecord, MergedTrackerRecord } from "../types/merge";
 import { computeAggregateExposureScore, computeCompositeRiskScore } from "./scoring";
 import { timeSync } from "../utils/perf";
 import { scanAppForEstimatedTrackers } from "./signatureScan";
 
+export const PINNED_TOP_OFFENDERS_LIMIT = 10;
+
 interface NormalizedAppInput {
   packageName: string;
   displayName: string;
   installed: boolean;
+  isSystemApp: boolean;
   iconUri?: string;
   permissions: { name: string; granted: boolean }[];
   source: "device" | "exodus" | "exodus-only" | "simulated";
@@ -37,6 +49,7 @@ function normalizeInputApps(
       packageName: app.packageName,
       displayName: app.displayName,
       installed: true,
+      isSystemApp: Boolean(app.isSystemApp),
       iconUri: app.icon || undefined,
       permissions: app.permissions,
       source: app.source,
@@ -61,6 +74,7 @@ function normalizeInputApps(
         packageName: sim.packageName,
         displayName: sim.displayName,
         installed: false,
+        isSystemApp: false,
         iconUri: sim.icon || undefined,
         permissions: sim.permissions || [],
         source: "simulated",
@@ -130,6 +144,7 @@ export function buildCorrelationGraph(
         type: "app",
         label: app.displayName,
         installed: app.installed,
+        isSystemApp: app.isSystemApp,
         iconUri: app.iconUri,
         permissions: app.permissions,
         riskScore: risk.score,
@@ -326,4 +341,102 @@ export function getAffectedAppsForPackageChange(
   }
 
   return Array.from(affectedApps);
+}
+
+export function filterCorrelationGraph(
+  fullGraph: CorrelationGraph,
+  filter: GraphFilterMode
+): FilteredGraphResult {
+  const edgeCounts = new Map<string, number>();
+  for (const edge of fullGraph.edges) {
+    edgeCounts.set(edge.source, (edgeCounts.get(edge.source) ?? 0) + 1);
+  }
+
+  // Derive pinned top offenders from the same risk-sorted appNodes used by Home.
+  const pinnedIds = new Set<string>(
+    fullGraph.appNodes.slice(0, PINNED_TOP_OFFENDERS_LIMIT).map((a) => a.id)
+  );
+
+  const includedAppNodes: AppNode[] = [];
+  const includedAppIds = new Set<string>();
+  const pinnedNoEdgeIds = new Set<string>();
+
+  for (const app of fullGraph.appNodes) {
+    const hasTrackers = (edgeCounts.get(app.id) ?? 0) > 0;
+    const isPinned = pinnedIds.has(app.id);
+
+    if (filter === "user_apps") {
+      const keep = isPinned || (!app.isSystemApp && hasTrackers);
+      if (!keep) continue;
+    } else if (!hasTrackers && !isPinned) {
+      continue;
+    }
+
+    includedAppNodes.push(app);
+    includedAppIds.add(app.id);
+    if (isPinned && !hasTrackers) {
+      pinnedNoEdgeIds.add(app.id);
+    }
+  }
+
+  const filteredEdges: Edge[] = [];
+  const sdkAppIdMap = new Map<string, string[]>();
+
+  for (const edge of fullGraph.edges) {
+    if (!includedAppIds.has(edge.source)) continue;
+    filteredEdges.push(edge);
+    const list = sdkAppIdMap.get(edge.target);
+    if (list) {
+      list.push(edge.source);
+    } else {
+      sdkAppIdMap.set(edge.target, [edge.source]);
+    }
+  }
+
+  const filteredSdkNodes: SdkNode[] = [];
+  for (const sdk of fullGraph.sdkNodes) {
+    const filteredAppIds = sdkAppIdMap.get(sdk.id);
+    if (!filteredAppIds || filteredAppIds.length === 0) continue;
+    filteredSdkNodes.push({
+      ...sdk,
+      appIds: filteredAppIds,
+    });
+  }
+
+  filteredSdkNodes.sort(
+    (a, b) => b.appIds.length - a.appIds.length || a.label.localeCompare(b.label)
+  );
+
+  let hiddenNoTrackerCount = 0;
+  for (const app of fullGraph.appNodes) {
+    if ((edgeCounts.get(app.id) ?? 0) === 0 && !includedAppIds.has(app.id)) {
+      hiddenNoTrackerCount++;
+    }
+  }
+
+  const totalCrossAppHubCount = fullGraph.sdkNodes.filter(
+    (s) => s.appIds.length > 1
+  ).length;
+  const shownCrossAppHubCount = filteredSdkNodes.filter(
+    (s) => s.appIds.length > 1
+  ).length;
+
+  return {
+    graph: {
+      nodes: [...includedAppNodes, ...filteredSdkNodes],
+      appNodes: includedAppNodes,
+      sdkNodes: filteredSdkNodes,
+      edges: filteredEdges,
+      timestamp: fullGraph.timestamp,
+    },
+    pinnedIds,
+    pinnedNoEdgeIds,
+    totalAppCount: fullGraph.appNodes.length,
+    shownAppCount: includedAppNodes.length,
+    totalSdkCount: fullGraph.sdkNodes.length,
+    shownSdkCount: filteredSdkNodes.length,
+    totalCrossAppHubCount,
+    shownCrossAppHubCount,
+    hiddenNoTrackerCount,
+  };
 }

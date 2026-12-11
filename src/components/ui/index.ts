@@ -9,6 +9,8 @@ export * from "./QuickActionTile";
 export * from "./ScoreCard";
 export * from "./ScreenContainer";
 export * from "./ScreenHeader";
+export * from "./SearchInput";
 export * from "./SectionHeader";
 export * from "./SegmentedControl";
 export * from "./StatCard";
+export { BrandMark, type BrandMarkVariant } from "./BrandMark";

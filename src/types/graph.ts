@@ -1,5 +1,7 @@
 export type AppNodeSource = "device" | "exodus" | "exodus-only" | "simulated";
 
+export type GraphFilterMode = "all_with_trackers" | "user_apps";
+
 export interface AppPermission {
   name: string;
   granted: boolean;
@@ -10,6 +12,7 @@ export interface AppNode {
   type: "app";
   label: string;
   installed: boolean;
+  isSystemApp?: boolean;
   iconUri?: string;
   permissions: AppPermission[];
   riskScore: number;
@@ -39,6 +42,19 @@ export interface CorrelationGraph {
   sdkNodes: SdkNode[];
   edges: Edge[];
   timestamp: number;
+}
+
+export interface FilteredGraphResult {
+  graph: CorrelationGraph;
+  pinnedIds: Set<string>;
+  pinnedNoEdgeIds: Set<string>;
+  totalAppCount: number;
+  shownAppCount: number;
+  totalSdkCount: number;
+  shownSdkCount: number;
+  totalCrossAppHubCount: number;
+  shownCrossAppHubCount: number;
+  hiddenNoTrackerCount: number;
 }
 
 export interface SimulationState {

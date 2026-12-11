@@ -2,8 +2,8 @@ import { ExpoConfig, ConfigContext } from "expo/config";
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: "Privacy Interference",
-  slug: "inter-app-privacy-interference",
+  name: "SDK Map",
+  slug: "sdk-map",
   version: "1.0.0",
   orientation: "portrait",
   icon: "./assets/icon.png",

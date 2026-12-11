@@ -17,6 +17,7 @@ import {
   ScreenHeader,
   SectionHeader,
   SegmentedControl,
+  BrandMark,
 } from "../components/ui";
 import { useInitializeAppData } from "../hooks/useAppData";
 import { useAppStore } from "../store/useAppStore";
@@ -386,6 +387,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </View>
           </Card>
         </View>
+
+        <View style={styles.brandFooter}>
+          <BrandMark variant="wordmark" size={68} />
+          <Text style={[styles.brandName, { color: colors.foreground }]}>
+            SDK Map
+          </Text>
+          <Text style={[styles.brandMeta, { color: colors.foregroundSubtle }]}>
+            On-device cross-app tracker correlation
+          </Text>
+        </View>
       </ScrollView>
     </ScreenContainer>
   );
@@ -425,6 +436,19 @@ const styles = StyleSheet.create({
   },
   actionButtonText: {
     fontFamily: fonts.sansSemiBold,
+    fontSize: fontSizes.xs,
+  },
+  brandFooter: {
+    alignItems: "center",
+    paddingTop: spacing.xs,
+    gap: 2,
+  },
+  brandName: {
+    fontFamily: fonts.sansSemiBold,
+    fontSize: fontSizes.sm,
+  },
+  brandMeta: {
+    fontFamily: fonts.sans,
     fontSize: fontSizes.xs,
   },
   disclosureCard: {

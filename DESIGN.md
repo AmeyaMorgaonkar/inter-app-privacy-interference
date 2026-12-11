@@ -1,6 +1,6 @@
 # Design System Specification (`DESIGN.md`)
 
-This document is the authoritative design reference for the **Inter-App Privacy Interference Engine** app. All UI components and screens must consume tokens from `src/theme/tokens.ts` and compose using the core components defined here.
+This document is the authoritative design reference for **SDK Map** (Inter-App Privacy Interference Engine). All UI components and screens must consume tokens from `src/theme/tokens.ts` and compose using the core components defined here.
 
 ---
 
@@ -76,6 +76,9 @@ Both `darkColors` and `lightColors` expose identical keys:
 | `heroBackground` | `#111111` | `#111111` | Dark background for light-mode hero panel |
 | `primaryButton` | `#ffffff` | `#0A0A0A` | Primary CTA background |
 | `primaryButtonText` | `#000000` | `#FFFFFF` | Primary CTA text |
+| `segmentActiveBg` | `#ffffff` | `#0A0A0A` | Active pill fill inside `SegmentedControl` & overflow chips |
+| `segmentActiveText` | `#000000` | `#FFFFFF` | Active label text inside `SegmentedControl` & overflow chips |
+| `edgeNeutral` | `#858585` | `#6E6E78` | Neutral graph edge stroke for uncategorized trackers |
 | `overlayBackdrop` | `rgba(0, 0, 0, 0.80)` | `rgba(0, 0, 0, 0.50)` | Fullscreen modal overlay scrim |
 
 ### Ambient Background Tokens & Gradient Intensity (`ambientBackgroundTokens`, `gradientIntensityMultipliers`)
@@ -85,10 +88,10 @@ Static 4-stop eased radial glows rendered once behind screen content:
 - **Gradient Intensity Presets (`Settings > Appearance` & `tokens.ts`)**: `Subtle`, `Balanced`, `Vivid` (default), and `Intense` scale header and ambient stop opacities via `gradientIntensityMultipliers` in `src/theme/tokens.ts` and persist in SQLite (`settings_gradient_intensity`).
 
 ### Layout, Spacing, Radii & Typography
-- **Tab Bar Layout Tokens**: `tabBarHeight: 64`, `tabBarRadius: 32`, `tabBarMarginHorizontal: 16`, `screenHeaderTopOffset: 8`.
+- **Tab Bar & Pill Layout Tokens**: `tabBarHeight: 64`, `tabBarRadius: 32`, `tabBarMarginHorizontal: 16`, `screenHeaderTopOffset: 8`, `badgeHeight: 24`, `badgePaddingHorizontal: 10`, `segmentedHeight: 44`, `segmentedPadding: 4`, `chipHeight: 36`, `chipGap: 8`, `chipPaddingHorizontal: 14`, `iconButtonSize: 40`, `iconButtonGap: 12`, `searchHeroHeight: 52`, `searchHeroIconSize: 18`.
 - **Spacing (8pt Grid)**: `xs: 4`, `sm: 8`, `md: 12`, `cardPadding: 16`, `screenHorizontal: 20`, `sectionGap: 24`.
 - **Bottom Scroll Clearance**: `layout.tabBarHeight + insets.bottom + spacing.sectionGap` across all scrollable screens.
-- **Radii**: `control: 8`, `avatar: 10`, `button: 14`, `iconContainer: 14`, `card: 20`, `heroPanel: 28`, `pill: 32`, `full: 9999`.
+- **Radii**: `control: 8`, `avatar: 10`, `button: 14`, `iconContainer: 14`, `card: 20`, `heroPanel: 28`, `pill: 32`, `full: 9999` (used for fully rounded pills, badges, segmented controls, hero search bar, and circular icon buttons).
 - **Typography Hierarchy**:
   - **Hero Score**: 72px `GeistMono_700Bold` (`letterSpacing: -2`) with baseline `/100` in 20px `GeistMono_500Medium`.
   - **Eyebrow Greeting Exception (Home)**: 15px `Geist_500Medium` (`foregroundMuted`), deliberately NOT a 28px page title so the hero score commands the top hierarchy.
@@ -136,6 +139,29 @@ Full-bleed radial glow + 2 UI-thread animated wave layers (`Animated.timing` + `
 
 ### 8. `SectionHeader` (`src/components/ui/SectionHeader.tsx`)
 Retained for grouped settings sections (`SettingsScreen`) and `ComponentGallery`. Dashboard sections place their headers directly inside `CardGroup`.
+
+### 9. `BrandMark` (`src/components/ui/BrandMark.tsx`)
+- Renders the **SDK Map · Wordmark Route** logo via `react-native-svg`, consuming `colors.foreground`, `colors.accent`, and `fonts.sansBold`.
+- `variant?: "wordmark" | "route"` (default `"wordmark"`): `"wordmark"` shows lowercase `sdkmap` above the stepped emerald route (`M20 67 H42 L54 59 H80`) connecting two matched theme-colored endpoint nodes; `"route"` shows only the compact emerald route + endpoint nodes for tight badges (`DashboardHeader`).
+- Props: `size?: number`, `inkColor?: string`, `accentColor?: string`.
+
+### 10. `SearchInput` (`src/components/ui/SearchInput.tsx`)
+- Shared themed search field with two variants:
+  - `variant="default"`: consumes `colors.surface1`, `colors.border`, `colors.foreground`, `colors.foregroundSubtle`, `radii.control`, `fonts.sans`, and `fontSizes.sm` with a `Feather` search icon (`15dp`) and clear button (`x`). Used in `VisualizationScreen` and `web/ShareView`.
+  - `variant="hero"`: used exclusively on `SearchScreen`. Fully rounded pill (`radii.full`), `52dp` height (`layout.searchHeroHeight`), `surface2` fill, `borderStrong` border, leading `Ionicons` `search-outline` (`18dp`), `14px` text (`fontSizes.md`), optional `isLoading` spinner / clear button, and whole-pill `Pressable` tap target.
+
+### 11. Pill Spec: `Badge` & `SegmentedControl` (`src/components/ui/Badge.tsx`, `SegmentedControl.tsx`)
+- **`Badge`**: Fully rounded pill (`radii.full`), `24dp` height (`layout.badgeHeight`), `10dp` horizontal padding (`layout.badgePaddingHorizontal`), `1dp` border, uppercase `12px` text (`GeistMono_500Medium` when `useMono`, else `Geist_600SemiBold`). Semantic variants (`safe`, `moderate`, `high`, `neutral`) retain existing theme colors.
+- **`SegmentedControl`**:
+  - **Standard Pill Mode**: `44dp` height (`layout.segmentedHeight`), `4dp` padding (`layout.segmentedPadding`), `radii.full`, `surface2` fill, hairline `colors.border`. Active pill uses inverse-neutral tokens (`segmentActiveBg` / `segmentActiveText`: white fill + black text in Dark; black fill + white text in Light; zero mint) and slides between options on the UI thread via Reanimated `translateX` (`withTiming`, `onLayout`-measured slot widths). Inactive labels use `foregroundMuted`.
+  - **Overflow Chip Row Mode**: When options do not fit comfortably inside equal slots (e.g., 4 labels or larger system font scale), switches to a horizontal `ScrollView` of `36dp` height (`layout.chipHeight`) fully rounded pills (`radii.full`) with `8dp` gap (`layout.chipGap`), `14dp` horizontal padding, and identical active/inactive tokens.
+
+### 12. `GraphFocusCard` (`src/components/graph/GraphFocusCard.tsx`)
+- Compact bottom detail card shown above the floating tab bar when a node is focused in `GraphCanvas`. Composes `Card`, `Badge`, and `AppIcon` with theme tokens (`colors.primaryButton`, `colors.surface2`, `colors.borderStrong`) and exposes `"View details"` (apps) or connected app chips + `"Inspect tracker"` (SDK hubs).
+
+### 13. `GraphCanvas` Edge Rendering (`src/components/graph/GraphCanvas.tsx`)
+- Edges are batched per tracker category into single SVG `<AnimatedPath>` elements (memoized once per cached `GraphLayoutResult`), colored by `chartPalette` tokens (`chart1`–`chart4`) with `edgeNeutral` for uncategorized trackers.
+- Stroke width (`1dp` apparent at rest, `1.5dp` apparent on focused edges) and opacity (`0.22` at rest, `0.05` non-focused during focus, `0.90` on focused edges) are driven on the UI thread via Reanimated shared values and `useAnimatedProps` without React state updates during pan/zoom or focus transitions.
 
 ---
 

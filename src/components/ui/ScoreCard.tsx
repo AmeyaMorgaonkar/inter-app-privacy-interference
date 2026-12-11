@@ -22,6 +22,13 @@ export interface ScoreCardProps {
   delta?: number;
   isLoading?: boolean;
   isActionLoading?: boolean;
+  /**
+   * Visually lifts the hero content (score, risk badge, meta text) without
+   * moving the action button or changing the spacing between those items.
+   */
+  heroContentOffsetY?: number;
+  /** Nudges the hero action button up without affecting layout or other spacing. */
+  heroButtonOffsetY?: number;
   style?: ViewStyle;
 }
 
@@ -41,6 +48,8 @@ export const ScoreCard: React.FC<ScoreCardProps> = ({
   delta = 0,
   isLoading = false,
   isActionLoading = false,
+  heroContentOffsetY = 0,
+  heroButtonOffsetY = 0,
   style,
 }) => {
   const { colors, isDark } = useTheme();
@@ -74,7 +83,7 @@ export const ScoreCard: React.FC<ScoreCardProps> = ({
     if (previousScore === null || delta === 0) {
       return (
         <View style={styles.deltaRow}>
-          <Text style={[styles.metaText, { color: subtleColor }]}>
+          <Text style={[styles.metaText, { color: subtleColor }]} maxFontSizeMultiplier={1.2}>
             No change since last scan
           </Text>
         </View>
@@ -89,7 +98,10 @@ export const ScoreCard: React.FC<ScoreCardProps> = ({
               {Math.abs(delta)}
             </Text>
           </View>
-          <Text style={[styles.metaText, { color: subtleColor }]}>
+          <Text
+            style={[styles.metaText, { color: subtleColor }]}
+            maxFontSizeMultiplier={1.2}
+          >
             since last scan
           </Text>
         </View>
@@ -103,7 +115,10 @@ export const ScoreCard: React.FC<ScoreCardProps> = ({
             {delta}
           </Text>
         </View>
-        <Text style={[styles.metaText, { color: subtleColor }]}>
+        <Text
+          style={[styles.metaText, { color: subtleColor }]}
+          maxFontSizeMultiplier={1.2}
+        >
           since last scan
         </Text>
       </View>
@@ -113,33 +128,45 @@ export const ScoreCard: React.FC<ScoreCardProps> = ({
   if (variant === "hero") {
     return (
       <View style={[styles.heroContainer, style]}>
-        <View style={styles.heroInfoCol}>
-          <View style={styles.heroBadgeRow}>
-            <Badge
-              label={badgeLabel || `${riskLevel.toUpperCase()} RISK`}
-              variant={badgeVariant || defaultBadgeVariant}
-              useMono
-            />
-          </View>
+        <View
+          style={[
+            styles.heroInfoCol,
+            heroContentOffsetY > 0 && {
+              transform: [{ translateY: -heroContentOffsetY }],
+            },
+          ]}
+        >
+          <View style={styles.heroTopRow}>
+            <View style={styles.heroScoreRow}>
+              <Text
+                style={[styles.heroScoreValue, { color: textColor }]}
+                maxFontSizeMultiplier={1.15}
+              >
+                {isLoading ? "—" : normalizedScore}
+              </Text>
+              <Text
+                style={[styles.heroScoreBase, { color: subtleColor }]}
+                maxFontSizeMultiplier={1.15}
+              >
+                /100
+              </Text>
+            </View>
 
-          <View style={styles.heroScoreRow}>
-            <Text
-              style={[styles.heroScoreValue, { color: textColor }]}
-              maxFontSizeMultiplier={1.15}
-            >
-              {isLoading ? "—" : normalizedScore}
-            </Text>
-            <Text
-              style={[styles.heroScoreBase, { color: subtleColor }]}
-              maxFontSizeMultiplier={1.15}
-            >
-              /100
-            </Text>
+            <View style={styles.heroBadgeRow}>
+              <Badge
+                label={badgeLabel || `${riskLevel.toUpperCase()} RISK`}
+                variant={badgeVariant || defaultBadgeVariant}
+                useMono
+              />
+            </View>
           </View>
 
           <View style={styles.heroMetaCol}>
             {renderDelta()}
-            <Text style={[styles.metaText, { color: subtleColor }]}>
+            <Text
+              style={[styles.metaText, { color: subtleColor }]}
+              maxFontSizeMultiplier={1.2}
+            >
               {lastScanText}
             </Text>
           </View>
@@ -154,6 +181,9 @@ export const ScoreCard: React.FC<ScoreCardProps> = ({
               styles.primaryButton,
               { backgroundColor: btnBg },
               isActionLoading && styles.actionButtonDisabled,
+              heroButtonOffsetY > 0 && {
+                transform: [{ translateY: -heroButtonOffsetY }],
+              },
             ]}
             accessibilityRole="button"
             accessibilityLabel={actionLabel}
@@ -250,10 +280,16 @@ const styles = StyleSheet.create({
   },
   heroContainer: {
     paddingVertical: spacing.sm,
-    gap: spacing.md + 2,
+    gap: spacing.sm,
   },
   heroInfoCol: {
     gap: spacing.xs,
+  },
+  heroTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
   },
   heroBadgeRow: {
     flexDirection: "row",
@@ -277,11 +313,12 @@ const styles = StyleSheet.create({
   },
   heroMetaCol: {
     gap: 4,
-    marginTop: 2,
   },
   deltaRow: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "flex-start",
+    flexWrap: "wrap",
     gap: 6,
   },
   deltaChip: {

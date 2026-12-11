@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
-import { getAppIcon } from "../../../modules/package-manager";
 import { colors, fonts, radii } from "../../theme/tokens";
+import { getCachedAppIcon, loadAppIconCached } from "../../utils/appIconCache";
 
 interface AppIconProps {
   packageName: string;
@@ -10,8 +10,6 @@ interface AppIconProps {
   size?: number;
 }
 
-const iconMemoryCache = new Map<string, string>();
-
 export const AppIcon: React.FC<AppIconProps> = ({
   packageName,
   displayName,
@@ -19,14 +17,14 @@ export const AppIcon: React.FC<AppIconProps> = ({
   size = 36,
 }) => {
   const [resolvedIcon, setResolvedIcon] = useState<string | null>(() => {
-    return iconUri || iconMemoryCache.get(packageName) || null;
+    return iconUri || getCachedAppIcon(packageName) || null;
   });
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
     if (resolvedIcon) return;
     setHasError(false);
-    const existing = iconUri || iconMemoryCache.get(packageName) || null;
+    const existing = iconUri || getCachedAppIcon(packageName) || null;
     if (existing) {
       setResolvedIcon(existing);
       return;
@@ -34,10 +32,9 @@ export const AppIcon: React.FC<AppIconProps> = ({
 
     setResolvedIcon(null);
     let isMounted = true;
-    getAppIcon(packageName)
+    loadAppIconCached(packageName)
       .then((iconBase64) => {
         if (isMounted && iconBase64) {
-          iconMemoryCache.set(packageName, iconBase64);
           setResolvedIcon(iconBase64);
         }
       })
